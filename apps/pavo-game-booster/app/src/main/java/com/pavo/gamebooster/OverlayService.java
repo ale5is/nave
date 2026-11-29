@@ -31,12 +31,12 @@ public class OverlayService extends Service {
         startForeground(41, notification());
         if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) { stopSelf(); return; }
         showOverlay();
-        FpsReader.start();
         startSampling();
     }
 
     private void startSampling() {
         worker = Executors.newSingleThreadScheduledExecutor();
+        worker.execute(FpsReader::start);
         worker.scheduleAtFixedRate(() -> {
             String fps = FpsReader.sample();
             String cpu = DeviceMetrics.cpu();
@@ -85,7 +85,7 @@ public class OverlayService extends Service {
 
     @Override public void onDestroy() {
         if (worker != null) worker.shutdownNow();
-        FpsReader.stop();
+        new Thread(FpsReader::stop, "PavoTimestatsStop").start();
         main.removeCallbacksAndMessages(null);
         if (wm != null && view != null) try { wm.removeView(view); } catch (Exception ignored) {}
         stopForeground(true);
