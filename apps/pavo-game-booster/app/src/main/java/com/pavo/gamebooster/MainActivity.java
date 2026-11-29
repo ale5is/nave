@@ -43,6 +43,14 @@ public class MainActivity extends Activity {
         overlay.setOnClickListener(v -> startOverlay());
         layout.addView(overlay);
 
+        Button root = new Button(this);
+        root.setText("COMPROBAR ROOT");
+        root.setOnClickListener(v -> new Thread(() -> {
+            boolean granted = RootShell.isAvailable();
+            runOnUiThread(() -> metrics.setText(metrics.getText() + "\\nRoot: " + (granted ? "concedido" : "no disponible")));
+        }).start());
+        layout.addView(root);
+
         Button fps = new Button(this);
         fps.setText("MEDIR FPS DEL JUEGO");
         fps.setOnClickListener(v -> new Thread(() -> {
