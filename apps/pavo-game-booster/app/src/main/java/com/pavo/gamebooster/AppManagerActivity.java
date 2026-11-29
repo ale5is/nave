@@ -108,7 +108,23 @@ public class AppManagerActivity extends Activity {
         stop.setEnabled(allowed);
         stop.setOnClickListener(v -> release(app));
         actions.addView(stop,new LinearLayout.LayoutParams(0,-2,1));
+
+        Button force = new Button(this);
+        force.setText("FORZAR · ROOT");
+        force.setOnClickListener(v -> forceStop(app));
+        actions.addView(force,new LinearLayout.LayoutParams(0,-2,1));
         card.addView(actions);
+    }
+
+    private void forceStop(ApplicationInfo app) {
+        if (!app.packageName.matches("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+")) return;
+        status.setText("Solicitando autorización Root…");
+        new Thread(() -> {
+            String result = RootShell.run("am force-stop --user current " + app.packageName, 6000);
+            runOnUiThread(() -> status.setText(result == null
+                    ? "No se pudo forzar la detención. Root ausente, denegado o comando no compatible."
+                    : "Se envió force-stop a " + label(app) + "."));
+        }, "PavoForceStop").start();
     }
 
     private void release(ApplicationInfo app) {
