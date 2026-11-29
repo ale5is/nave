@@ -29,6 +29,7 @@ public class GlesLayerActivity extends Activity {
     private Spinner textureScale;
     private TextView status;
     private final List<String> packages = new ArrayList<>();
+    private volatile boolean busy;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -44,7 +45,7 @@ public class GlesLayerActivity extends Activity {
         root.addView(title);
 
         TextView info = new TextView(this);
-        info.setText("Instala la capa Pavo para un juego. Android 10+ (API 29), Root y GLES 2.0. La escala 75%/50% es experimental: solo RGB/RGBA sin comprimir, datos de CPU y GLES 2.0. Deja 100% si priorizas compatibilidad.");
+        info.setText("Capa experimental para Android 10/API 29+. Requiere Root y autorización del cargador del sistema. La escala 75%/50% solo procesa texturas RGB/RGBA sin comprimir en GLES 2.0; usa 100% para mantenerlas intactas. Solo puede haber un juego configurado porque los ajustes del cargador son globales.");
         info.setTextColor(0xFFEAF2FF);
         info.setPadding(0, 12, 0, 12);
         root.addView(info);
@@ -53,7 +54,7 @@ public class GlesLayerActivity extends Activity {
         root.addView(games);
 
         TextView scaleLabel = new TextView(this);
-        scaleLabel.setText("ESCALA EXPERIMENTAL DE TEXTURAS RGB/RGBA (SOLO GLES 2.0)");
+        scaleLabel.setText("ESCALA EXPERIMENTAL DE TEXTURAS");
         scaleLabel.setTextColor(0xFFEAF2FF);
         scaleLabel.setPadding(0, 14, 0, 4);
         root.addView(scaleLabel);
@@ -74,7 +75,7 @@ public class GlesLayerActivity extends Activity {
         root.addView(launch);
 
         Button disable = new Button(this);
-        disable.setText("DESACTIVAR CAPA Y RESTAURAR AJUSTES");
+        disable.setText("DESACTIVAR Y RESTAURAR AJUSTES");
         disable.setOnClickListener(v -> disableLayer());
         root.addView(disable);
 
@@ -116,6 +117,7 @@ public class GlesLayerActivity extends Activity {
     }
 
     private void enableLayer() {
+        if (busy) return;
         if (Build.VERSION.SDK_INT < 29) {
             status.setText("No compatible: Android 10/API 29 o superior es obligatorio para GLES LayerLoader.");
             return;
@@ -127,100 +129,172 @@ public class GlesLayerActivity extends Activity {
         }
         final String scale = textureScale.getSelectedItemPosition() == 1 ? "0.75"
                 : (textureScale.getSelectedItemPosition() == 2 ? "0.50" : "1.00");
-        status.setText("Instalando capa y guardando los ajustes gráficos anteriores…");
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        String active = prefs.getString("active_package", "");
+        if (prefs.getBoolean("backup_valid", false) && !target.equals(active)) {
+            status.setText("Ya hay una capa configurada para " + active + ". Desactívala y restaura sus ajustes antes de cambiar de juego; así no se mezclan configuraciones globales.");
+            return;
+        }
+        busy = true;
+        status.setText("Comprobando compatibilidad y preparando una instalación transaccional…");
         new Thread(() -> {
-            if (!RootShell.isAvailable()) {
-                runOnUiThread(() -> status.setText("Root no está disponible o fue denegado."));
-                return;
-            }
             try {
-                ApplicationInfo targetInfo = getPackageManager().getApplicationInfo(target, PackageManager.GET_META_DATA);
-                boolean debuggable = (targetInfo.flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
-                boolean manifestOptIn = targetInfo.metaData != null
-                        && targetInfo.metaData.getBoolean("com.android.graphics.injectLayers.enable", false);
-                String buildType = RootShell.run("getprop ro.build.type", 3000);
-                boolean userdebug = buildType != null
-                        && ("userdebug".equals(buildType.trim()) || "eng".equals(buildType.trim()));
-                if (!debuggable && !manifestOptIn && !userdebug) {
-                    runOnUiThread(() -> status.setText("Android no autoriza cargar capas externas para este juego: no es depurable, no declara com.android.graphics.injectLayers.enable=true y el sistema no es userdebug/eng. Tener Root por sí solo no garantiza la carga. No se modificó la configuración."));
+                if (!RootShell.isAvailable()) {
+                    showResult("Root no está disponible o fue denegado.");
                     return;
                 }
-            } catch (PackageManager.NameNotFoundException error) {
-                runOnUiThread(() -> status.setText("No se pudo verificar el paquete seleccionado."));
-                return;
-            }
-            String source = getApplicationInfo().nativeLibraryDir + "/libGLES_pavo.so";
-            String destination = "/data/local/debug/gles/libGLES_pavo.so";
-            String install = "mkdir -p /data/local/debug/gles && cp " + quote(source) + " " + destination
-                    + " && chmod 0644 " + destination;
-            String copied = RootShell.run(install, 20000);
-            if (copied == null) {
-                runOnUiThread(() -> status.setText("No se pudo copiar la biblioteca nativa. Revisa Root y el ABI del APK."));
-                return;
-            }
-
-            SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-            SharedPreferences.Editor editor = prefs.edit();
-            for (String key : KEYS) {
-                if (!prefs.contains("old_" + key)) {
-                    String old = RootShell.run("settings get global " + key, 5000);
-                    editor.putString("old_" + key, old == null ? "null" : old.trim());
+                try {
+                    ApplicationInfo targetInfo = getPackageManager().getApplicationInfo(target, PackageManager.GET_META_DATA);
+                    boolean debuggable = (targetInfo.flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+                    boolean manifestOptIn = targetInfo.metaData != null
+                            && targetInfo.metaData.getBoolean("com.android.graphics.injectLayers.enable", false);
+                    String buildType = RootShell.run("getprop ro.build.type", 3000);
+                    boolean userdebug = buildType != null
+                            && ("userdebug".equals(buildType.trim()) || "eng".equals(buildType.trim()));
+                    if (!debuggable && !manifestOptIn && !userdebug) {
+                        showResult("Android no autoriza cargar capas externas para este juego: no es depurable, no declara com.android.graphics.injectLayers.enable=true y el sistema no es userdebug/eng. Root por sí solo no garantiza la carga. No se modificó nada.");
+                        return;
+                    }
+                } catch (PackageManager.NameNotFoundException error) {
+                    showResult("No se pudo verificar el paquete seleccionado.");
+                    return;
                 }
-            }
-            if (!prefs.contains("old_texture_scale")) {
-                String oldScale = RootShell.run("getprop debug.pavo.gles.texture_scale", 5000);
-                editor.putString("old_texture_scale", oldScale == null ? "" : oldScale.trim());
-            }
-            editor.putBoolean("backup_valid", true);
-            editor.apply();
 
-            String configure = "settings put global enable_gpu_debug_layers 1"
-                    + " && settings put global gpu_debug_app " + target
-                    + " && settings put global gpu_debug_layers_gles libGLES_pavo.so"
-                    + " && settings put global gpu_debug_layer_app " + getPackageName()
-                    + " && setprop debug.pavo.gles.texture_scale " + scale;
-            String result = RootShell.run(configure, 10000);
-            runOnUiThread(() -> status.setText(result == null
-                    ? "La biblioteca se instaló, pero no se pudieron activar los ajustes de capa."
-                    : "Capa instalada para " + target + ". Escala elegida: " + scale
-                    + ". Solo reduce subidas de textura RGB/RGBA sin comprimir en GLES 2.0; formatos comprimidos y GLES 3.x pasan intactos. Cierra y vuelve a abrir el juego."));
+                String source = getApplicationInfo().nativeLibraryDir + "/libGLES_pavo.so";
+                String destination = "/data/local/debug/gles/libGLES_pavo.so";
+                String copied = RootShell.run("mkdir -p /data/local/debug/gles && cp "
+                        + quote(source) + " " + quote(destination) + " && chmod 0644 "
+                        + quote(destination) + " && test -s " + quote(destination), 20000);
+                if (copied == null) {
+                    showResult("No se pudo instalar la biblioteca nativa. No se tocaron los ajustes gráficos.");
+                    return;
+                }
+
+                if (!prefs.getBoolean("backup_valid", false)) {
+                    SharedPreferences.Editor backup = prefs.edit();
+                    for (String key : KEYS) {
+                        String old = RootShell.run("settings get global " + key, 5000);
+                        if (old == null) {
+                            RootShell.run("rm -f " + quote(destination), 5000);
+                            showResult("No se pudo leer el ajuste global " + key + ". Se canceló antes de modificar el sistema.");
+                            return;
+                        }
+                        backup.putString("old_" + key, old.trim());
+                    }
+                    String oldScale = RootShell.run("getprop debug.pavo.gles.texture_scale", 5000);
+                    if (oldScale == null) {
+                        RootShell.run("rm -f " + quote(destination), 5000);
+                        showResult("No se pudo respaldar la propiedad de escala. Se canceló antes de modificar el sistema.");
+                        return;
+                    }
+                    backup.putString("old_texture_scale", oldScale.trim());
+                    backup.putBoolean("backup_valid", true);
+                    if (!backup.commit()) {
+                        RootShell.run("rm -f " + quote(destination), 5000);
+                        showResult("No se pudo guardar el respaldo en el almacenamiento de Pavo. No se modificó la configuración.");
+                        return;
+                    }
+                }
+
+                String configure = "settings put global enable_gpu_debug_layers 1"
+                        + " && settings put global gpu_debug_app " + quote(target)
+                        + " && settings put global gpu_debug_layers_gles " + quote("libGLES_pavo.so")
+                        + " && settings put global gpu_debug_layer_app " + quote(getPackageName())
+                        + " && setprop debug.pavo.gles.texture_scale " + quote(scale)
+                        + " && test \"$(settings get global enable_gpu_debug_layers)\" = 1"
+                        + " && test \"$(settings get global gpu_debug_app)\" = " + quote(target)
+                        + " && test \"$(settings get global gpu_debug_layers_gles)\" = libGLES_pavo.so"
+                        + " && test \"$(settings get global gpu_debug_layer_app)\" = " + quote(getPackageName())
+                        + " && test \"$(getprop debug.pavo.gles.texture_scale)\" = " + quote(scale);
+                String result = RootShell.run(configure, 12000);
+                if (result == null) {
+                    boolean restored = restoreSystemSettings(prefs);
+                    if (restored) {
+                        prefs.edit().remove("active_package").remove("active_scale").apply();
+                        RootShell.run("rm -f " + quote(destination), 5000);
+                    }
+                    showResult(restored
+                            ? "Falló la activación o la verificación. Se revirtieron los ajustes originales y se retiró la biblioteca."
+                            : "Falló la activación y la reversión automática no pudo completarse. El respaldo permanece guardado: pulsa DESACTIVAR Y RESTAURAR AJUSTES para reintentar.");
+                    return;
+                }
+                if (!prefs.edit().putString("active_package", target).putString("active_scale", scale).commit()) {
+                    boolean restored = restoreSystemSettings(prefs);
+                    showResult(restored
+                            ? "No se pudo guardar el estado de la instalación. Se revirtieron los ajustes."
+                            : "No se pudo guardar el estado y tampoco completar la reversión. El respaldo sigue disponible.");
+                    return;
+                }
+                showResult("Ajustes verificados para " + target + ". Escala: " + scale
+                        + ". La configuración del sistema quedó escrita, pero eso no demuestra que Android haya cargado la capa dentro del juego. Cierra el juego completamente y vuelve a abrirlo; después comprueba Logcat con la etiqueta PavoGLES.");
+            } finally {
+                busy = false;
+            }
         }, "PavoGlesLayerSetup").start();
     }
 
-    private void disableLayer() {
-        status.setText("Restaurando los ajustes globales anteriores…");
-        new Thread(() -> {
-            if (!RootShell.isAvailable()) {
-                runOnUiThread(() -> status.setText("Se necesita Root para restaurar los ajustes."));
-                return;
-            }
-            SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-            if (!prefs.getBoolean("backup_valid", false)) {
-                runOnUiThread(() -> status.setText("No hay una configuración anterior guardada para restaurar."));
-                return;
-            }
-            StringBuilder command = new StringBuilder();
-            for (String key : KEYS) {
-                if (command.length() > 0) command.append(" && ");
-                String old = prefs.getString("old_" + key, "null");
-                if (old == null || old.trim().isEmpty() || "null".equals(old.trim())) {
-                    command.append("settings delete global ").append(key);
-                } else {
-                    command.append("settings put global ").append(key).append(" ").append(quote(old.trim()));
-                }
-            }
-            String oldScale = prefs.getString("old_texture_scale", "");
+    private boolean restoreSystemSettings(SharedPreferences prefs) {
+        StringBuilder command = new StringBuilder();
+        for (String key : KEYS) {
+            String old = prefs.getString("old_" + key, "null");
             if (command.length() > 0) command.append(" && ");
-            command.append("setprop debug.pavo.gles.texture_scale ")
-                    .append(oldScale == null || oldScale.trim().isEmpty() ? "1.0" : quote(oldScale.trim()));
-            String result = RootShell.run(command.toString(), 10000);
-            if (result != null) {
-                prefs.edit().clear().apply();
-                RootShell.run("rm -f /data/local/debug/gles/libGLES_pavo.so", 5000);
+            if (old == null || old.trim().isEmpty() || "null".equals(old.trim())) {
+                command.append("settings delete global ").append(key);
+            } else {
+                command.append("settings put global ").append(key).append(" ").append(quote(old.trim()));
             }
-            runOnUiThread(() -> status.setText(result == null
-                    ? "No se pudo restaurar todo. El respaldo se conserva para reintentar."
-                    : "Ajustes anteriores restaurados y biblioteca retirada."));
+        }
+        String oldScale = prefs.getString("old_texture_scale", "");
+        command.append(" && setprop debug.pavo.gles.texture_scale ")
+                .append(oldScale == null || oldScale.trim().isEmpty() ? "1.0" : quote(oldScale.trim()));
+        command.append(" && test \"$(settings get global enable_gpu_debug_layers)\" = ")
+                .append(quote(normalizeNull(prefs.getString("old_enable_gpu_debug_layers", "null"))));
+        return RootShell.run(command.toString(), 12000) != null;
+    }
+
+    private static String normalizeNull(String value) {
+        return value == null || value.trim().isEmpty() ? "null" : value.trim();
+    }
+
+    private void disableLayer() {
+        if (busy) return;
+        busy = true;
+        status.setText("Restaurando y verificando los ajustes globales anteriores…");
+        new Thread(() -> {
+            try {
+                if (!RootShell.isAvailable()) {
+                    showResult("Se necesita Root para restaurar los ajustes.");
+                    return;
+                }
+                SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+                if (!prefs.getBoolean("backup_valid", false)) {
+                    showResult("No hay una configuración anterior guardada para restaurar.");
+                    return;
+                }
+                StringBuilder command = new StringBuilder();
+                for (String key : KEYS) {
+                    String old = prefs.getString("old_" + key, "null");
+                    if (command.length() > 0) command.append(" && ");
+                    if (old == null || old.trim().isEmpty() || "null".equals(old.trim())) {
+                        command.append("settings delete global ").append(key);
+                    } else {
+                        command.append("settings put global ").append(key).append(" ").append(quote(old.trim()));
+                    }
+                }
+                String oldScale = prefs.getString("old_texture_scale", "");
+                command.append(" && setprop debug.pavo.gles.texture_scale ")
+                        .append(oldScale == null || oldScale.trim().isEmpty() ? "1.0" : quote(oldScale.trim()));
+                command.append(" && rm -f /data/local/debug/gles/libGLES_pavo.so");
+                String result = RootShell.run(command.toString(), 15000);
+                if (result == null) {
+                    showResult("No se pudo confirmar la restauración. El respaldo se conserva para reintentar.");
+                    return;
+                }
+                prefs.edit().clear().commit();
+                showResult("Ajustes anteriores restaurados y biblioteca retirada. Reinicia el juego para descartar cualquier capa ya cargada en memoria.");
+            } finally {
+                busy = false;
+            }
         }, "PavoGlesLayerRestore").start();
     }
 
@@ -232,9 +306,18 @@ public class GlesLayerActivity extends Activity {
     }
 
     private void showStatus() {
-        status.setText("Capa nativa incluida: " + (getApplicationInfo().nativeLibraryDir)
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        String active = prefs.getString("active_package", "");
+        status.setText("Biblioteca incluida en: " + getApplicationInfo().nativeLibraryDir
                 + "/libGLES_pavo.so\nAndroid actual: API " + Build.VERSION.SDK_INT
-                + "\nIntercepta glTexImage2D, glTexSubImage2D y glCompressedTexImage2D. La escala opcional solo procesa RGB/RGBA sin comprimir en GLES2; comprimidas, GLES3 y PBO pasan intactos.");
+                + "\nEstado guardado: " + (prefs.getBoolean("backup_valid", false)
+                ? "configuración pendiente de restaurar · " + (active.isEmpty() ? "paquete no confirmado" : active)
+                : "sin cambios globales activos")
+                + "\nLa confirmación de ajustes no equivale a confirmar la carga real dentro del juego.");
+    }
+
+    private void showResult(String message) {
+        runOnUiThread(() -> status.setText(message));
     }
 
     private static String quote(String value) {
