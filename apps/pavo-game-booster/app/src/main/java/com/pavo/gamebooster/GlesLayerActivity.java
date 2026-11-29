@@ -170,8 +170,8 @@ public class GlesLayerActivity extends Activity {
                     return;
                 }
 
-                if (!new java.io.File(getApplicationInfo().nativeLibraryDir + "/libGLES_pavo.so").isFile()) {
-                    showResult("No se encontró la biblioteca GLES de la arquitectura activa de Pavo. Reinstala el APK generado con ambas ABI.");
+                if (!hasBothLayerAbis()) {
+                    showResult("El APK instalado no contiene las dos bibliotecas GLES ARM. Reinstala el APK universal generado por GitHub Actions.");
                     return;
                 }
 
@@ -310,6 +310,15 @@ public class GlesLayerActivity extends Activity {
                 busy = false;
             }
         }, "PavoGlesLayerRestore").start();
+    }
+
+    private boolean hasBothLayerAbis() {
+        try (java.util.zip.ZipFile apk = new java.util.zip.ZipFile(getPackageCodePath())) {
+            return apk.getEntry("lib/armeabi-v7a/libGLES_pavo.so") != null
+                    && apk.getEntry("lib/arm64-v8a/libGLES_pavo.so") != null;
+        } catch (Exception error) {
+            return false;
+        }
     }
 
     private void readLayerLogs() {
