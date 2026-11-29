@@ -2,7 +2,7 @@
 
 Versión de desarrollo: **0.3.0**.
 
-Android nativo Java, API mínima 21, target API 35. La primera etapa es un monitor de solo lectura.
+Android nativo Java, API mínima 21, target API 35. Combina monitorización, gestión de aplicaciones, perfiles gráficos y diagnóstico/capa GLES experimental.
 
 ## Funciones iniciales
 - Detección de fabricante, modelo, versión y ABI.
@@ -26,7 +26,7 @@ La lectura de SurfaceFlinger depende del dispositivo, versión y permisos. El c�
 GPU y frecuencia de GPU no se muestran si el kernel no publica nodos conocidos. No se infieren valores.
 
 ## Seguridad Root
-Esta versión solo comprueba el acceso Root. No modifica governors, frecuencias, voltajes, límites térmicos ni procesos. Los cambios Root se incorporarán después de una matriz de compatibilidad, validación de rangos, respaldo del valor original y restauración automática.
+Root se solicita solo para operaciones privilegiadas. La versión actual puede gestionar cierre de aplicaciones, overrides de resolución/densidad, intervenciones Game Mode y configuración de la capa GLES, con respaldos y restauración donde se indica en cada apartado. No modifica governors, frecuencias CPU/GPU, voltajes ni límites térmicos. Root no elimina las restricciones de seguridad del cargador GLES: en una ROM `user` normal no habilita por sí solo la inyección en juegos no depurables.
 
 
 ## Nuevos apartados
