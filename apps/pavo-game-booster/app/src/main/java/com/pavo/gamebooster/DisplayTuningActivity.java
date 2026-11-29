@@ -1,0 +1,167 @@
+package com.pavo.gamebooster;
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.util.DisplayMetrics;
+import android.view.Display;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+public class DisplayTuningActivity extends Activity {
+    private EditText width, height, density;
+    private TextView info;
+    private android.content.SharedPreferences prefs;
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        prefs = getSharedPreferences("display_backup", MODE_PRIVATE);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(20,20,20,20);
+        root.setBackgroundColor(0xFF101827);
+
+        TextView title = new TextView(this);
+        title.setText("RESOLUCIÓN Y DENSIDAD");
+        title.setTextColor(0xFFFFFFFF);
+        title.setTextSize(22);
+        root.addView(title);
+
+        info = new TextView(this);
+        info.setTextColor(0xFFEAF2FF);
+        info.setPadding(0,16,0,16);
+        root.addView(info);
+
+        width = field("Ancho en píxeles");
+        height = field("Alto en píxeles");
+        density = field("Densidad DPI");
+        root.addView(width); root.addView(height); root.addView(density);
+
+        addButton(root,"APLICAR RESOLUCIÓN + DPI",v -> apply());
+        addButton(root,"SOLO RESOLUCIÓN",v -> applySize());
+        addButton(root,"SOLO DENSIDAD",v -> applyDensity());
+        addButton(root,"RESTAURAR VALORES GUARDADOS",v -> restore());
+        addButton(root,"RESTABLECER VALORES FÍSICOS",v -> resetPhysical());
+
+        TextView note = new TextView(this);
+        note.setText("\nRequiere Root en esta versión. La pantalla puede quedar temporalmente ilegible con valores extremos. Se guarda el estado anterior antes del primer cambio.");
+        note.setTextColor(0xFFFFD18A);
+        root.addView(note);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(root);
+        setContentView(scroll);
+        showCurrent();
+    }
+
+    private EditText field(String hint) {
+        EditText e = new EditText(this);
+        e.setSingleLine(true);
+        e.setTextColor(0xFFFFFFFF);
+        e.setHintTextColor(0xFF9AAAC0);
+        e.setHint(hint);
+        e.setInputType(2);
+        return e;
+    }
+
+    private interface Click { void run(android.view.View v); }
+    private void addButton(LinearLayout root,String label,Click click) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setOnClickListener(click::run);
+        root.addView(b);
+    }
+
+    private void apply() {
+        if (!validSize() || !validDensity()) return;
+        saveOriginal();
+        execute("wm size " + value(width) + "x" + value(height) + " && wm density " + value(density));
+    }
+
+    private void applySize() {
+        if (!validSize()) return;
+        saveOriginal();
+        execute("wm size " + value(width) + "x" + value(height));
+    }
+
+    private void applyDensity() {
+        if (!validDensity()) return;
+        saveOriginal();
+        execute("wm density " + value(density));
+    }
+
+    private boolean validSize() {
+        int w=number(width), h=number(height);
+        if(w<320||w>7680||h<320||h>7680){info.setText("Resolución inválida. Rango permitido: 320–7680 px por eje.");return false;}
+        return true;
+    }
+
+    private boolean validDensity() {
+        int d=number(density);
+        if(d<80||d>1000){info.setText("DPI inválidos. Rango permitido: 80–1000.");return false;}
+        return true;
+    }
+
+    private int number(EditText e) {
+        try{return Integer.parseInt(value(e));}catch(Exception ex){return -1;}
+    }
+    private String value(EditText e){return e.getText().toString().trim();}
+
+    private void saveOriginal() {
+        if(prefs.getBoolean("saved",false)) return;
+        String size=RootShell.run("wm size",3000);
+        String dpi=RootShell.run("wm density",3000);
+        if(size==null||dpi==null){info.setText("No se pudieron leer los valores actuales con Root.");return;}
+        prefs.edit().putBoolean("saved",true).putString("size",overrideValue(size,"size"))
+                .putString("density",overrideValue(dpi,"density")).apply();
+    }
+
+    private String overrideValue(String dump,String type) {
+        Matcher m=Pattern.compile("Override " + type + ":\\\\s*([0-9]+(?:x[0-9]+)?)").matcher(dump);
+        return m.find()?m.group(1):"reset";
+    }
+
+    private void restore() {
+        if(!prefs.getBoolean("saved",false)){info.setText("No hay valores guardados.");return;}
+        String s=prefs.getString("size","reset"), d=prefs.getString("density","reset");
+        execute("wm size " + safe(s) + " && wm density " + safe(d));
+        prefs.edit().clear().apply();
+    }
+
+    private void resetPhysical() {
+        execute("wm size reset && wm density reset");
+        prefs.edit().clear().apply();
+    }
+
+    private String safe(String value) {
+        if("reset".equals(value)) return "reset";
+        return value.matches("[0-9]+(?:x[0-9]+)?")?value:"reset";
+    }
+
+    private void execute(String command) {
+        info.setText("Aplicando cambios…");
+        new Thread(() -> {
+            String result=RootShell.run(command,7000);
+            runOnUiThread(() -> {
+                info.setText(result==null?"No se pudo aplicar. Comprueba que Root esté concedido.":"Comando aplicado. Revisa la pantalla; si no se adapta, restaura los valores.");
+                showCurrent();
+            });
+        },"PavoDisplayCommand").start();
+    }
+
+    private void showCurrent() {
+        DisplayMetrics dm=new DisplayMetrics();
+        WindowManager wm=(WindowManager)getSystemService(WINDOW_SERVICE);
+        Display display=wm.getDefaultDisplay();
+        display.getRealMetrics(dm);
+        info.setText("Pantalla actual: "+dm.widthPixels+" × "+dm.heightPixels+" px · "+dm.densityDpi+" DPI\\n"+
+                (RootShell.isAvailable()?"Root disponible":"Root no disponible: edición avanzada bloqueada"));
+        if(width.getText().length()==0) width.setText(String.valueOf(dm.widthPixels));
+        if(height.getText().length()==0) height.setText(String.valueOf(dm.heightPixels));
+        if(density.getText().length()==0) density.setText(String.valueOf(dm.densityDpi));
+    }
+}
