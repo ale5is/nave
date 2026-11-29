@@ -116,8 +116,8 @@ public class HibernationAccessibilityService extends AccessibilityService {
                 "aceptar", "accept", "ok", "force stop", "forzar detención",
                 "forzar detencion"));
         if (button != null && button.isEnabled()) {
+            prefs.edit().putInt("phase", 2).putInt("closed", prefs.getInt("closed", 0) + 1).apply();
             button.performAction(AccessibilityNodeInfo.ACTION_CLICK);
-            prefs.edit().putInt("closed", prefs.getInt("closed", 0) + 1).apply();
             handler.postDelayed(this::next, 900);
         } else if (++attempts >= 5) {
             skipCurrent();
