@@ -18,7 +18,7 @@ public class ThermalGuardActivity extends Activity {
     private final Handler handler = new Handler();
     private TextView report;
     private PowerManager powerManager;
-    private PowerManager.OnThermalStatusChangedListener thermalListener;
+    private Object thermalListener;
     private int thermalStatus = -1;
     private double minSensor = Double.NaN;
     private double maxSensor = Double.NaN;
@@ -71,17 +71,8 @@ public class ThermalGuardActivity extends Activity {
         setContentView(scroll);
 
         if (Build.VERSION.SDK_INT >= 29 && powerManager != null) {
-            try {
-                thermalStatus = powerManager.getCurrentThermalStatus();
-                thermalListener = status -> {
-                    thermalStatus = status;
-                    render();
-                };
-                powerManager.addThermalStatusListener(thermalListener);
-                listening = true;
-            } catch (Exception ignored) {
-                thermalStatus = -1;
-            }
+            try { thermalStatus = ThermalApi29.currentStatus(powerManager); }
+            catch (Exception ignored) { thermalStatus = -1; }
         }
         sampleSensor();
         render();
@@ -174,21 +165,38 @@ public class ThermalGuardActivity extends Activity {
         return "Detén la sesión de juego y deja enfriar el dispositivo. No intentes anular la protección térmica del fabricante.";
     }
 
+    private void startThermalListener() {
+        if (Build.VERSION.SDK_INT >= 29 && powerManager != null && thermalListener == null) {
+            try {
+                thermalListener = ThermalApi29.register(powerManager, status -> {
+                    thermalStatus = status;
+                    render();
+                });
+                listening = thermalListener != null;
+            } catch (Exception ignored) {
+                thermalStatus = -1;
+            }
+        }
+    }
+
+    private void stopThermalListener() {
+        if (Build.VERSION.SDK_INT >= 29 && powerManager != null && thermalListener != null) {
+            try { ThermalApi29.unregister(powerManager, thermalListener); } catch (Exception ignored) {}
+            thermalListener = null;
+            listening = false;
+        }
+    }
+
     @Override protected void onResume() {
         super.onResume();
+        startThermalListener();
         handler.removeCallbacks(sampler);
         handler.post(sampler);
     }
 
     @Override protected void onPause() {
         handler.removeCallbacks(sampler);
+        stopThermalListener();
         super.onPause();
-    }
-
-    @Override protected void onDestroy() {
-        if (listening && powerManager != null && thermalListener != null && Build.VERSION.SDK_INT >= 29) {
-            try { powerManager.removeThermalStatusListener(thermalListener); } catch (Exception ignored) {}
-        }
-        super.onDestroy();
     }
 }
