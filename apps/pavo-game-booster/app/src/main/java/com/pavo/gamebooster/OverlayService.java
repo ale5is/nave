@@ -41,8 +41,9 @@ public class OverlayService extends Service {
             String fps = FpsReader.sample();
             String cpu = DeviceMetrics.cpu();
             String freq = DeviceMetrics.frequency();
+            String gpu = DeviceMetrics.gpu();
             String temp = DeviceMetrics.temperature();
-            String snapshot = fps + "\n" + cpu + "\n" + freq + "\n" + temp;
+            String snapshot = fps + "\n" + cpu + "\n" + freq + "\n" + gpu + "\n" + temp;
             main.post(() -> { if (view != null) view.setText(snapshot); });
         }, 2, 5, TimeUnit.SECONDS);
     }
