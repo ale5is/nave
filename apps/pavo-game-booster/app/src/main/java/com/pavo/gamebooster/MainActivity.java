@@ -50,6 +50,16 @@ public class MainActivity extends Activity {
         }).start());
         layout.addView(root);
 
+        Button apps = new Button(this);
+        apps.setText("GESTOR DE APLICACIONES");
+        apps.setOnClickListener(v -> startActivity(new Intent(this, AppManagerActivity.class)));
+        layout.addView(apps);
+
+        Button display = new Button(this);
+        display.setText("RESOLUCIÓN Y GRÁFICOS");
+        display.setOnClickListener(v -> startActivity(new Intent(this, DisplayTuningActivity.class)));
+        layout.addView(display);
+
         Button fps = new Button(this);
         fps.setText("MEDIR FPS DEL JUEGO");
         fps.setOnClickListener(v -> new Thread(() -> {
