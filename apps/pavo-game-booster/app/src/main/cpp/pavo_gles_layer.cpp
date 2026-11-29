@@ -56,11 +56,11 @@ GLsizei aligned_stride(GLsizei width, GLint channels, GLint alignment) {
 }
 
 bool resize_pixels(const void* source, GLsizei width, GLsizei height, GLint channels,
-                   GLint alignment, float scale, std::vector<unsigned char>& output,
-                   GLsizei& new_width, GLsizei& new_height) {
+                   GLint alignment, float scale, GLsizei requested_width, GLsizei requested_height,
+                   std::vector<unsigned char>& output, GLsizei& new_width, GLsizei& new_height) {
     if (!source || width <= 0 || height <= 0 || (channels != 3 && channels != 4)) return false;
-    new_width = static_cast<GLsizei>(std::floor(width * scale));
-    new_height = static_cast<GLsizei>(std::floor(height * scale));
+    new_width = requested_width;
+    new_height = requested_height;
     if (new_width < 1 || new_height < 1 || (new_width == width && new_height == height)) return false;
     const GLsizei source_stride = aligned_stride(width, channels, alignment);
     const GLsizei target_stride = aligned_stride(new_width, channels, alignment);
@@ -114,7 +114,7 @@ void GL_APIENTRY pavo_glTexImage2D(GLenum target, GLint level, GLint internalfor
             GLsizei actual_width = width;
             GLsizei actual_height = height;
             if (resize_pixels(pixels, width, height, channels, current_unpack_alignment(),
-                              scale, resized, actual_width, actual_height)) {
+                              scale, new_width, new_height, resized, actual_width, actual_height)) {
                 if (call <= 8) {
                     __android_log_print(ANDROID_LOG_INFO, "PavoGLES",
                             "texture downscale %dx%d -> %dx%d factor=%.2f",
@@ -148,8 +148,9 @@ void GL_APIENTRY pavo_glTexSubImage2D(GLenum target, GLint level, GLint xoffset,
             && safe_es2_client_memory()) {
         const GLint new_x = static_cast<GLint>(std::floor(xoffset * scale));
         const GLint new_y = static_cast<GLint>(std::floor(yoffset * scale));
-        const GLsizei new_width = std::max<GLsizei>(1, static_cast<GLsizei>(std::floor(width * scale)));
-        const GLsizei new_height = std::max<GLsizei>(1, static_cast<GLsizei>(std::floor(height * scale)));
+        const GLsizei new_width = static_cast<GLsizei>(std::floor((xoffset + width) * scale)) - new_x;
+        const GLsizei new_height = static_cast<GLsizei>(std::floor((yoffset + height) * scale)) - new_y;
+        if (new_width <= 0 || new_height <= 0) return;
         if (new_width < width || new_height < height || new_x != xoffset || new_y != yoffset) {
             if (!pixels) {
                 next(target, level, new_x, new_y, new_width, new_height, format, type, nullptr);
@@ -159,13 +160,9 @@ void GL_APIENTRY pavo_glTexSubImage2D(GLenum target, GLint level, GLint xoffset,
             GLsizei actual_width = width;
             GLsizei actual_height = height;
             if (resize_pixels(pixels, width, height, channels, current_unpack_alignment(),
-                              scale, resized, actual_width, actual_height)) {
+                              scale, new_width, new_height, resized, actual_width, actual_height)) {
                 next(target, level, new_x, new_y, actual_width, actual_height,
                      format, type, resized.data());
-                return;
-            }
-            if (new_width == width && new_height == height) {
-                next(target, level, new_x, new_y, width, height, format, type, pixels);
                 return;
             }
         }
