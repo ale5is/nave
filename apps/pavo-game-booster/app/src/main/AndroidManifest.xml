@@ -8,6 +8,16 @@
     <application android:allowBackup="false" android:label="Pavo Game Booster"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".AppManagerActivity" android:exported="false"/>
+        <activity android:name=".GameGraphicsActivity" android:exported="false"/>
+        <service android:name=".HibernationAccessibilityService"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService"/>
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice"
+                android:resource="@xml/hibernation_accessibility_service"/>
+        </service>
         <activity android:name=".DisplayTuningActivity" android:exported="false"/>
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
