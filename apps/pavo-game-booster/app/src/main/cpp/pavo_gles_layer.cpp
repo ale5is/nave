@@ -1,6 +1,7 @@
 #include <EGL/egl.h>
 #include <GLES2/gl2.h>
 #include <android/log.h>
+#include <algorithm>
 #include <sys/system_properties.h>
 #include <atomic>
 #include <cmath>
@@ -45,7 +46,7 @@ bool safe_es2_client_memory() {
     const char* version = reinterpret_cast<const char*>(get_string(GL_VERSION));
     const char* extensions = reinterpret_cast<const char*>(get_string(GL_EXTENSIONS));
     if (!version || std::strstr(version, "OpenGL ES 2.") == nullptr) return false;
-    if (extensions && std::strstr(extensions, "GL_EXT_pixel_buffer_object")) return false;
+    if (extensions && std::strstr(extensions, "pixel_buffer_object")) return false;
     return true;
 }
 
@@ -103,20 +104,28 @@ void GL_APIENTRY pavo_glTexImage2D(GLenum target, GLint level, GLint internalfor
     const GLint channels = format == GL_RGBA ? 4 : (format == GL_RGB ? 3 : 0);
     const float scale = configured_scale();
     if (scale < 0.999f && border == 0 && type == GL_UNSIGNED_BYTE && channels != 0
-            && pixels && safe_es2_client_memory()) {
-        std::vector<unsigned char> resized;
-        GLsizei new_width = width;
-        GLsizei new_height = height;
-        if (resize_pixels(pixels, width, height, channels, g_unpack_alignment,
-                          scale, resized, new_width, new_height)) {
-            if (call <= 8) {
-                __android_log_print(ANDROID_LOG_INFO, "PavoGLES",
-                        "texture downscale %dx%d -> %dx%d factor=%.2f",
-                        width, height, new_width, new_height, scale);
+            && safe_es2_client_memory()) {
+        const GLsizei new_width = std::max<GLsizei>(1, static_cast<GLsizei>(std::floor(width * scale)));
+        const GLsizei new_height = std::max<GLsizei>(1, static_cast<GLsizei>(std::floor(height * scale)));
+        if (new_width < width || new_height < height) {
+            if (!pixels) {
+                next(target, level, internalformat, new_width, new_height, border, format, type, nullptr);
+                return;
             }
-            next(target, level, internalformat, new_width, new_height, border,
-                 format, type, resized.data());
-            return;
+            std::vector<unsigned char> resized;
+            GLsizei actual_width = width;
+            GLsizei actual_height = height;
+            if (resize_pixels(pixels, width, height, channels, g_unpack_alignment,
+                              scale, resized, actual_width, actual_height)) {
+                if (call <= 8) {
+                    __android_log_print(ANDROID_LOG_INFO, "PavoGLES",
+                            "texture downscale %dx%d -> %dx%d factor=%.2f",
+                            width, height, actual_width, actual_height, scale);
+                }
+                next(target, level, internalformat, actual_width, actual_height, border,
+                     format, type, resized.data());
+                return;
+            }
         }
     }
     if (call <= 8) {
@@ -137,18 +146,32 @@ void GL_APIENTRY pavo_glTexSubImage2D(GLenum target, GLint level, GLint xoffset,
     const unsigned int call = ++g_tex_sub_image_calls;
     const GLint channels = format == GL_RGBA ? 4 : (format == GL_RGB ? 3 : 0);
     const float scale = configured_scale();
-    if (scale < 0.999f && type == GL_UNSIGNED_BYTE && channels != 0 && pixels
+    if (scale < 0.999f && type == GL_UNSIGNED_BYTE && channels != 0
             && safe_es2_client_memory()) {
-        std::vector<unsigned char> resized;
-        GLsizei new_width = width;
-        GLsizei new_height = height;
-        if (resize_pixels(pixels, width, height, channels, g_unpack_alignment,
-                          scale, resized, new_width, new_height)) {
-            const GLint new_x = static_cast<GLint>(std::floor(xoffset * scale));
-            const GLint new_y = static_cast<GLint>(std::floor(yoffset * scale));
-            next(target, level, new_x, new_y, new_width, new_height,
-                 format, type, resized.data());
-            return;
+        const GLint new_x = static_cast<GLint>(std::floor(xoffset * scale));
+        const GLint new_y = static_cast<GLint>(std::floor(yoffset * scale));
+        const GLsizei new_width = std::max<GLsizei>(1,
+                static_cast<GLsizei>(std::floor((xoffset + width) * scale)) - new_x);
+        const GLsizei new_height = std::max<GLsizei>(1,
+                static_cast<GLsizei>(std::floor((yoffset + height) * scale)) - new_y);
+        if (new_width < width || new_height < height || new_x != xoffset || new_y != yoffset) {
+            if (!pixels) {
+                next(target, level, new_x, new_y, new_width, new_height, format, type, nullptr);
+                return;
+            }
+            std::vector<unsigned char> resized;
+            GLsizei actual_width = width;
+            GLsizei actual_height = height;
+            if (resize_pixels(pixels, width, height, channels, g_unpack_alignment,
+                              scale, resized, actual_width, actual_height)) {
+                next(target, level, new_x, new_y, actual_width, actual_height,
+                     format, type, resized.data());
+                return;
+            }
+            if (new_width == width && new_height == height) {
+                next(target, level, new_x, new_y, width, height, format, type, pixels);
+                return;
+            }
         }
     }
     if (call <= 8) {
