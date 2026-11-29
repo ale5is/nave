@@ -74,7 +74,7 @@ public class MainActivity extends Activity {
         layout.addView(fps);
 
         TextView warning = new TextView(this);
-        warning.setText("\nVersión inicial de solo lectura. No modifica gobernadores, frecuencias ni límites térmicos.");
+        warning.setText("\nNo modifica governors, voltajes ni límites térmicos. Los controles gráficos avanzados dependen de Root y de las funciones que implemente el fabricante.");
         warning.setTextColor(0xFFFFD18A);
         layout.addView(warning);
 
