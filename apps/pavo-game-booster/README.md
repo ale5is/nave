@@ -70,7 +70,7 @@ Esta versión solo comprueba el acceso Root. No modifica governors, frecuencias,
 ## Compilación nativa
 - Gradle usa NDK 27.2.12479018 y CMake 3.22.1 desde GitHub Actions.
 - El workflow instala NDK/CMake, compila APK y verifica que ambas bibliotecas ARM estén empaquetadas.
-- La CI comprueba el empaquetado ABI; la validación de carga real, exportaciones EGL en el dispositivo y comportamiento por juego sigue pendiente.
+- La CI comprueba el empaquetado ABI y la presencia de las dos exportaciones obligatorias en ambas bibliotecas; la validación de carga real y comportamiento por juego sigue pendiente.
 
 ## Referencias técnicas
 - Hibernator describe su método de cierre como un servicio de Accesibilidad que lee la ventana de Ajustes y pulsa el control de Forzar detención: https://play.google.com/store/apps/details?id=com.tafayor.hibernator
