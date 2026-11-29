@@ -133,11 +133,18 @@ public class OpenGlDiagnosticsActivity extends Activity {
             String extensions = safeString(GLES20.glGetString(GLES20.GL_EXTENSIONS));
             String[] ext = extensions.split("\\s+");
 
-            out.append("EGL: ").append(version[0]).append('.').append(version[1]).append("\n");
+            out.append("EGL_VERSION: ").append(safeString(egl.eglQueryString(display, EGL10.EGL_VERSION))).append("\n");
+            out.append("EGL_VENDOR: ").append(safeString(egl.eglQueryString(display, EGL10.EGL_VENDOR))).append("\n");
+            out.append("EGL_CLIENT_APIS: ").append(safeString(egl.eglQueryString(display, EGL10.EGL_CLIENT_APIS))).append("\n");
+            out.append("EGL_EXTENSIONS: ").append(safeString(egl.eglQueryString(display, EGL10.EGL_EXTENSIONS))).append("\n");
+            out.append("EGL_INITIALIZED_VERSION: ").append(version[0]).append('.').append(version[1]).append("\n");
             out.append("GL_VENDOR: ").append(vendor).append("\n");
             out.append("GL_RENDERER: ").append(renderer).append("\n");
             out.append("GL_VERSION: ").append(versionString).append("\n");
-            out.append("GLSL: ").append(shading).append("\n\n");
+            out.append("GLSL: ").append(shading).append("\n");
+            out.append("CAPA GLES DEL SISTEMA: ").append(Build.VERSION.SDK_INT >= 29
+                    ? "disponible desde Android 10; la carga externa requiere Root o app objetivo depurable"
+                    : "no disponible: Android anterior a 10").append("\n\n");
 
             out.append("LÍMITES DEL CONTROLADOR\n");
             out.append("GL_MAX_TEXTURE_SIZE: ").append(query(GLES20.GL_MAX_TEXTURE_SIZE)).append("\n");
@@ -152,7 +159,10 @@ public class OpenGlDiagnosticsActivity extends Activity {
             if (compressedCount > 0 && compressedCount < 512) {
                 int[] formats = new int[compressedCount];
                 GLES20.glGetIntegerv(0x86A3, formats, 0);
-                for (int format : formats) out.append("  0x").append(Integer.toHexString(format).toUpperCase(Locale.US)).append("\n");
+                for (int format : formats) {
+                    out.append("  ").append(formatName(format)).append(" (0x")
+                            .append(Integer.toHexString(format).toUpperCase(Locale.US)).append(")\n");
+                }
             } else {
                 out.append("  El controlador no anuncia una lista consultable de formatos comprimidos.\n");
             }
