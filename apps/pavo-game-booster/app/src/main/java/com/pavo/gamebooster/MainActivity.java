@@ -37,10 +37,9 @@ public class MainActivity extends Activity {
         metrics.setPadding(0, 28, 0, 28);
         layout.addView(metrics);
 
-        Button overlay = new Button(this);
-        overlay.setText("ACTIVAR MONITOR FLOTANTE");
-        overlay.setOnClickListener(v -> startOverlay());
-        layout.addView(overlay);
+        addButton(layout, "CONTROL TÉRMICO Y RENDIMIENTO SOSTENIDO",
+                () -> startActivity(new Intent(this, ThermalGuardActivity.class)));
+        addButton(layout, "ACTIVAR MONITOR FLOTANTE", this::startOverlay);
 
         Button root = new Button(this);
         root.setText("COMPROBAR ROOT");
@@ -50,30 +49,16 @@ public class MainActivity extends Activity {
         }).start());
         layout.addView(root);
 
-        Button apps = new Button(this);
-        apps.setText("GESTOR DE APLICACIONES");
-        apps.setOnClickListener(v -> startActivity(new Intent(this, AppManagerActivity.class)));
-        layout.addView(apps);
-
-        Button display = new Button(this);
-        display.setText("RESOLUCIÓN Y GRÁFICOS");
-        display.setOnClickListener(v -> startActivity(new Intent(this, DisplayTuningActivity.class)));
-        layout.addView(display);
-
-        Button graphics = new Button(this);
-        graphics.setText("PERFILES GRÁFICOS POR JUEGO");
-        graphics.setOnClickListener(v -> startActivity(new Intent(this, GameGraphicsActivity.class)));
-        layout.addView(graphics);
-
-        Button gl = new Button(this);
-        gl.setText("DIAGNÓSTICO OPENGL ES Y TEXTURAS");
-        gl.setOnClickListener(v -> startActivity(new Intent(this, OpenGlDiagnosticsActivity.class)));
-        layout.addView(gl);
-
-        Button layer = new Button(this);
-        layer.setText("CAPA GLES NATIVA POR JUEGO · ROOT");
-        layer.setOnClickListener(v -> startActivity(new Intent(this, GlesLayerActivity.class)));
-        layout.addView(layer);
+        addButton(layout, "GESTOR DE APLICACIONES",
+                () -> startActivity(new Intent(this, AppManagerActivity.class)));
+        addButton(layout, "RESOLUCIÓN Y GRÁFICOS",
+                () -> startActivity(new Intent(this, DisplayTuningActivity.class)));
+        addButton(layout, "PERFILES GRÁFICOS POR JUEGO",
+                () -> startActivity(new Intent(this, GameGraphicsActivity.class)));
+        addButton(layout, "DIAGNÓSTICO OPENGL ES Y TEXTURAS",
+                () -> startActivity(new Intent(this, OpenGlDiagnosticsActivity.class)));
+        addButton(layout, "CAPA GLES NATIVA POR JUEGO · ROOT",
+                () -> startActivity(new Intent(this, GlesLayerActivity.class)));
 
         Button fps = new Button(this);
         fps.setText("MEDIR FPS DEL JUEGO");
@@ -92,6 +77,13 @@ public class MainActivity extends Activity {
         scroll.addView(layout);
         setContentView(scroll);
         handler.post(refresh);
+    }
+
+    private void addButton(LinearLayout layout, String label, Runnable action) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setOnClickListener(v -> action.run());
+        layout.addView(button);
     }
 
     private void refreshMetrics() {
