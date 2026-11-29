@@ -2,6 +2,7 @@ package com.pavo.gamebooster;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 public final class RootShell {
@@ -28,16 +29,27 @@ public final class RootShell {
         Process process = null;
         try {
             process = new ProcessBuilder("su", "-c", command).redirectErrorStream(true).start();
-            StringBuilder out = new StringBuilder();
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
-                String line;
-                while ((line = reader.readLine()) != null && out.length() < 65536) out.append(line).append('\\n');
-            }
+            final Process running = process;
+            FutureTask<String> output = new FutureTask<>(() -> {
+                StringBuilder out = new StringBuilder();
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(running.getInputStream()))) {
+                    String line;
+                    while ((line = reader.readLine()) != null && out.length() < 65536) {
+                        out.append(line).append('\n');
+                    }
+                }
+                return out.toString();
+            });
+            Thread readerThread = new Thread(output, "PavoRootOutput");
+            readerThread.setDaemon(true);
+            readerThread.start();
+
             if (!process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
                 process.destroyForcibly();
                 return null;
             }
-            return process.exitValue() == 0 ? out.toString() : null;
+            if (process.exitValue() != 0) return null;
+            return output.get(500, TimeUnit.MILLISECONDS);
         } catch (Exception e) {
             if (process != null) process.destroyForcibly();
             return null;
