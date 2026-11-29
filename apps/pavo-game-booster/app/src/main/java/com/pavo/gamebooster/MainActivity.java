@@ -72,7 +72,7 @@ public class MainActivity extends Activity {
     private void refreshMetrics() {
         metrics.setText(DeviceMetrics.device() + "\n\n" + DeviceMetrics.cpu()
                 + "\n" + DeviceMetrics.frequency() + "\n" + DeviceMetrics.gpu() + "\n" + DeviceMetrics.memory(this)
-                + "\n" + DeviceMetrics.temperature());
+                + "\n" + DeviceMetrics.temperature() + "\n\n" + KernelInspector.cpuPolicies());
     }
 
     private void startOverlay() {
