@@ -51,10 +51,10 @@ Esta versión solo comprueba el acceso Root. No modifica governors, frecuencias,
 - La detección de formatos de textura OpenGL depende de extensiones que exponga el controlador de cada GPU. No se fuerza ETC/ETC2/ASTC sobre un juego ya compilado.
 
 ## Diagnóstico real del controlador OpenGL ES
-- Nueva pantalla de diagnóstico que crea un contexto EGL/GLES2 temporal y consulta vendor, renderer, versión GLES/GLSL, límites de textura y unidades, lista de formatos comprimidos y extensiones relevantes (ETC1/ETC2, S3TC/DXT, PVRTC, ATC, ASTC, float y depth).
+- Nueva pantalla de diagnóstico que crea un contexto EGL/GLES2 temporal y consulta vendor, renderer, versión EGL/GLES/GLSL, extensiones EGL, límites de textura/unidades y lista de formatos comprimidos con nombres conocidos (ETC1, S3TC/DXT, PVRTC y ATC), además de extensiones relevantes (ASTC, float y depth). Identifica por separado que ETC2 es una función de GLES3, no una extensión que deba darse por presente en el contexto GLES2 de prueba.
 - No modifica ajustes ni intercepta juegos. Los formatos/extensiones anunciados por el controlador no garantizan que un juego los utilice ni que una conversión sea segura.
 - El diagnóstico consulta GLES2 porque es la base común relevante para el Philips Android 5.1/Mali-450 y Android moderno. No inspecciona Vulkan.
-- Android 10+ dispone de capas GLES oficiales para interceptación, pero su carga externa requiere Root o una aplicación depurable. Android 5.1 no tiene LayerLoader: el soporte de interceptación para ese TV requiere una capa nativa alternativa específica del firmware/controlador EGL y no se activa con este diagnóstico.
+- Android 10+ dispone de capas GLES oficiales para interceptación. Para cargar una capa externa en una app objetivo se necesita Root o que esa app sea depurable; la API 29+ por sí sola no habilita la inyección en juegos arbitrarios. Android 5.1 no tiene LayerLoader: el soporte de interceptación para ese TV requiere una capa nativa alternativa específica del firmware/controlador EGL y no se activa con este diagnóstico.
 
 ## Referencias técnicas
 - Hibernator describe su método de cierre como un servicio de Accesibilidad que lee la ventana de Ajustes y pulsa el control de Forzar detención: https://play.google.com/store/apps/details?id=com.tafayor.hibernator
