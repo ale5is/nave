@@ -7,15 +7,12 @@ import android.content.Context;
 import android.opengl.GLES20;
 import android.os.Build;
 import android.os.Bundle;
-import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import java.nio.IntBuffer;
 import java.util.Locale;
-import java.util.concurrent.atomic.AtomicReference;
 
 import javax.microedition.khronos.egl.EGL10;
 import javax.microedition.khronos.egl.EGLConfig;
@@ -162,8 +159,8 @@ public class OpenGlDiagnosticsActivity extends Activity {
 
             out.append("\nEXTENSIONES DE TEXTURAS\n");
             appendExtension(out, extensions, "GL_OES_compressed_ETC1_RGB8_texture", "ETC1");
-            appendExtension(out, extensions, "GL_OES_compressed_ETC2_RGB8_texture", "ETC2 RGB8");
-            appendExtension(out, extensions, "GL_OES_compressed_ETC2_RGBA8_texture", "ETC2 RGBA8");
+            out.append("ETC2: ").append(versionString.contains("OpenGL ES 3.") || versionString.contains("OpenGL ES 3 ")
+                    ? "incluido en GLES 3.x" : "no se puede confirmar con este contexto GLES2").append("\\n");
             appendExtension(out, extensions, "GL_EXT_texture_compression_s3tc", "S3TC / DXT");
             appendExtension(out, extensions, "GL_EXT_texture_compression_dxt1", "DXT1");
             appendExtension(out, extensions, "GL_IMG_texture_compression_pvrtc", "PowerVR PVRTC");
@@ -201,6 +198,24 @@ public class OpenGlDiagnosticsActivity extends Activity {
 
     private static String safeString(String value) {
         return value == null ? "No disponible" : value;
+    }
+
+    private static String formatName(int format) {
+        switch (format) {
+            case 0x8D64: return "ETC1 RGB8";
+            case 0x83F0: return "S3TC DXT1 RGB";
+            case 0x83F1: return "S3TC DXT1 RGBA";
+            case 0x83F2: return "S3TC DXT3";
+            case 0x83F3: return "S3TC DXT5";
+            case 0x8C00: return "PVRTC RGB 4bpp";
+            case 0x8C01: return "PVRTC RGB 2bpp";
+            case 0x8C02: return "PVRTC RGBA 4bpp";
+            case 0x8C03: return "PVRTC RGBA 2bpp";
+            case 0x8C92: return "ATC RGB";
+            case 0x8C93: return "ATC RGBA explicit alpha";
+            case 0x87EE: return "ATC RGBA interpolated alpha";
+            default: return "Formato comprimido no catalogado";
+        }
     }
 
     private static int query(int name) {
