@@ -10,7 +10,6 @@ import android.net.Uri;
 import android.provider.Settings;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -115,7 +114,7 @@ public class HibernationAccessibilityService extends AccessibilityService {
         AccessibilityNodeInfo root = getRootInActiveWindow();
         AccessibilityNodeInfo button = findClickable(root, Arrays.asList(
                 "aceptar", "accept", "ok", "force stop", "forzar detención",
-                "forzar detencion", "detener"));
+                "forzar detencion"));
         if (button != null && button.isEnabled()) {
             button.performAction(AccessibilityNodeInfo.ACTION_CLICK);
             prefs.edit().putInt("closed", prefs.getInt("closed", 0) + 1).apply();
