@@ -152,19 +152,19 @@ public class GameGraphicsActivity extends Activity {
         int percent = 70 + scale.getProgress();
         double factor = percent / 100.0;
         int selectedFps = Integer.parseInt(fps.getSelectedItem().toString());
-        String old = RootShell.run("device_config get game_overlay " + pkg,5000);
-        if (old == null) {
-            status.setText("No se pudo leer la configuración del sistema. Hace falta Root autorizado.");
-            return;
-        }
-        if (!backups.contains(pkg)) {
-            backups.edit().putString(pkg,old.trim()).apply();
-        }
         String config = String.format(Locale.US,
                 "mode=2,downscaleFactor=%.2f,fps=%d:mode=3,downscaleFactor=%.2f,fps=30",
                 factor,selectedFps,factor);
         status.setText("Guardando perfil para " + pkg + "…");
         new Thread(() -> {
+            String old = RootShell.run("device_config get game_overlay " + pkg,5000);
+            if (old == null) {
+                runOnUiThread(() -> status.setText("No se pudo leer la configuración del sistema. Hace falta Root autorizado."));
+                return;
+            }
+            if (!backups.contains(pkg)) {
+                backups.edit().putString(pkg,old.trim()).apply();
+            }
             String write = RootShell.run("device_config put game_overlay " + pkg + " '" + config + "'",7000);
             String activate = write == null ? null : RootShell.run("cmd game mode " + mode + " " + pkg,7000);
             runOnUiThread(() -> {
