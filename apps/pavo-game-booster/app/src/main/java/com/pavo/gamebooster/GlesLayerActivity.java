@@ -44,7 +44,7 @@ public class GlesLayerActivity extends Activity {
         root.addView(title);
 
         TextView info = new TextView(this);
-        info.setText("Instala la capa de diagnóstico Pavo y la activa para un solo juego. Android 10+ (API 29), Root y GLES 2.0 o superior. En Android 5.1 esta vía no existe.");
+        info.setText("Instala la capa Pavo para un juego. Android 10+ (API 29), Root y GLES 2.0. La escala 75%/50% es experimental: solo RGB/RGBA sin comprimir, datos de CPU y GLES 2.0. Deja 100% si priorizas compatibilidad.");
         info.setTextColor(0xFFEAF2FF);
         info.setPadding(0, 12, 0, 12);
         root.addView(info);
