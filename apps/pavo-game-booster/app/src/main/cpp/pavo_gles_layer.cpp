@@ -116,7 +116,7 @@ void GL_APIENTRY pavo_glTexImage2D(GLenum target, GLint level, GLint internalfor
     const float scale = configured_scale();
     if (scale < 0.999f && width > 0 && height > 0 && width <= 32768 && height <= 32768
             && border == 0 && internalformat == static_cast<GLint>(format)
-            && type == GL_UNSIGNED_BYTE && channels != 0 && pixels != nullptr && safe_es2_client_memory()) {
+            && type == GL_UNSIGNED_BYTE && channels != 0 && safe_es2_client_memory()) {
         const GLsizei new_width = std::max<GLsizei>(1, static_cast<GLsizei>(std::floor(width * scale)));
         const GLsizei new_height = std::max<GLsizei>(1, static_cast<GLsizei>(std::floor(height * scale)));
         if (new_width < width || new_height < height) {
@@ -160,7 +160,7 @@ void GL_APIENTRY pavo_glTexSubImage2D(GLenum target, GLint level, GLint xoffset,
     const float scale = configured_scale();
     if (scale < 0.999f && xoffset >= 0 && yoffset >= 0 && width > 0 && height > 0
             && width <= 32768 && height <= 32768 && type == GL_UNSIGNED_BYTE
-            && channels != 0 && safe_es2_client_memory()) {
+            && channels != 0 && pixels != nullptr && safe_es2_client_memory()) {
         const GLint new_x = static_cast<GLint>(std::floor(static_cast<double>(xoffset) * scale));
         const GLint new_y = static_cast<GLint>(std::floor(static_cast<double>(yoffset) * scale));
         const GLint end_x = static_cast<GLint>(std::ceil((static_cast<double>(xoffset) + width) * scale));
