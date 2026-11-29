@@ -62,7 +62,9 @@ GLsizei aligned_stride(GLsizei width, GLint channels, GLint alignment) {
 
 bool resize_pixels(const void* source, GLsizei width, GLsizei height, GLint channels,
                    GLint alignment, float scale, GLsizei requested_width, GLsizei requested_height,
-                   std::vector<unsigned char>& output, GLsizei& new_width, GLsizei& new_height) {
+                   std::vector<unsigned char>& output, GLsizei& new_width, GLsizei& new_height,
+                   GLint source_x_offset = 0, GLint source_y_offset = 0,
+                   GLint target_x_offset = 0, GLint target_y_offset = 0) {
     if (!source || width <= 0 || height <= 0 || (channels != 3 && channels != 4)) return false;
     new_width = requested_width;
     new_height = requested_height;
@@ -77,11 +79,13 @@ bool resize_pixels(const void* source, GLsizei width, GLsizei height, GLint chan
     output.assign(total, 0);
     const auto* input = static_cast<const unsigned char*>(source);
     for (GLsizei y = 0; y < new_height; ++y) {
-        const GLsizei sy = std::min(height - 1, static_cast<GLsizei>(y / scale));
+        const int64_t mapped_y = static_cast<int64_t>(std::floor((target_y_offset + y) / scale)) - source_y_offset;
+        const GLsizei sy = static_cast<GLsizei>(std::max<int64_t>(0, std::min<int64_t>(height - 1, mapped_y)));
         const unsigned char* src_row = input + static_cast<size_t>(sy) * source_stride;
         unsigned char* dst_row = output.data() + static_cast<size_t>(y) * target_stride;
         for (GLsizei x = 0; x < new_width; ++x) {
-            const GLsizei sx = std::min(width - 1, static_cast<GLsizei>(x / scale));
+            const int64_t mapped_x = static_cast<int64_t>(std::floor((target_x_offset + x) / scale)) - source_x_offset;
+            const GLsizei sx = static_cast<GLsizei>(std::max<int64_t>(0, std::min<int64_t>(width - 1, mapped_x)));
             std::memcpy(dst_row + static_cast<size_t>(x) * channels,
                         src_row + static_cast<size_t>(sx) * channels,
                         static_cast<size_t>(channels));
@@ -171,7 +175,8 @@ void GL_APIENTRY pavo_glTexSubImage2D(GLenum target, GLint level, GLint xoffset,
             GLsizei actual_width = width;
             GLsizei actual_height = height;
             if (resize_pixels(pixels, width, height, channels, current_unpack_alignment(),
-                              scale, new_width, new_height, resized, actual_width, actual_height)) {
+                              scale, new_width, new_height, resized, actual_width, actual_height,
+                              xoffset, yoffset, new_x, new_y)) {
                 next(target, level, new_x, new_y, actual_width, actual_height,
                      format, type, resized.data());
                 return;
