@@ -25,3 +25,10 @@ GPU y frecuencia de GPU no se muestran si el kernel no publica nodos conocidos. 
 
 ## Seguridad Root
 Esta versión solo comprueba el acceso Root. No modifica governors, frecuencias, voltajes, límites térmicos ni procesos. Los cambios Root se incorporarán después de una matriz de compatibilidad, validación de rangos, respaldo del valor original y restauración automática.
+
+
+## Nuevos apartados
+- Gestor de aplicaciones: enumera aplicaciones instaladas (incluidas las de sistema), abre su ficha de ajustes y solicita liberar procesos en versiones Android donde la API lo permite. Esto no equivale a "Forzar detención". Desde Android 14, una app de terceros no puede finalizar procesos de otras apps mediante `killBackgroundProcesses`.
+- Resolución y densidad: aplica overrides mediante `wm size` y `wm density` con Root; guarda los overrides anteriores y permite restaurarlos o volver a los valores físicos. Los límites de entrada evitan resoluciones y densidades extremas.
+- Sin Root, el gestor sigue permitiendo consultar y abrir ajustes. Para acciones privilegiadas sin Root se planifica una integración opcional con Shizuku/ADB; no se promete compatibilidad en API 21/22.
+- No es un clon de GLTools. No se interceptan llamadas OpenGL ES, no se inyectan shaders ni se reemplazan texturas, y no se falsifican datos de GPU/CPU/RAM. Esas funciones requieren una capa de compatibilidad nativa y pruebas específicas por juego/GPU.
