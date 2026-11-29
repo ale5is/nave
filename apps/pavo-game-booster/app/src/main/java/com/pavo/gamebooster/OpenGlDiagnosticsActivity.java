@@ -191,7 +191,12 @@ public class OpenGlDiagnosticsActivity extends Activity {
             appendExtension(out, extensions, "GL_KHR_texture_compression_astc_hdr", "ASTC HDR");
             appendExtension(out, extensions, "GL_EXT_texture_compression_rgtc", "RGTC");
             appendExtension(out, extensions, "GL_EXT_texture_compression_bptc", "BPTC");
+            appendExtension(out, extensions, "GL_EXT_texture_filter_anisotropic", "Filtrado anisotrópico");
+            appendExtension(out, extensions, "GL_OES_texture_npot", "Texturas no potencia de dos");
             appendExtension(out, extensions, "GL_OES_texture_float", "Texturas float");
+            appendExtension(out, extensions, "GL_OES_texture_half_float", "Texturas half-float");
+            appendExtension(out, extensions, "GL_EXT_color_buffer_half_float", "Render target half-float");
+            appendExtension(out, extensions, "GL_EXT_color_buffer_float", "Render target float");
             appendExtension(out, extensions, "GL_OES_depth_texture", "Texturas depth");
             appendExtension(out, extensions, "GL_OES_packed_depth_stencil", "Depth/stencil empaquetado");
 
@@ -252,6 +257,16 @@ public class OpenGlDiagnosticsActivity extends Activity {
     private static String formatName(int format) {
         switch (format) {
             case 0x8D64: return "ETC1 RGB8";
+            case 0x9270: return "EAC R11";
+            case 0x9271: return "EAC signed R11";
+            case 0x9272: return "EAC RG11";
+            case 0x9273: return "EAC signed RG11";
+            case 0x9274: return "ETC2 RGB8";
+            case 0x9275: return "ETC2 sRGB8";
+            case 0x9276: return "ETC2 RGB8 punch-through alpha";
+            case 0x9277: return "ETC2 sRGB8 punch-through alpha";
+            case 0x9278: return "ETC2 RGBA8 EAC";
+            case 0x9279: return "ETC2 sRGBA8 EAC";
             case 0x83F0: return "S3TC DXT1 RGB";
             case 0x83F1: return "S3TC DXT1 RGBA";
             case 0x83F2: return "S3TC DXT3";
