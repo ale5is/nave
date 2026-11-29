@@ -23,6 +23,8 @@ std::atomic<unsigned int> g_tex_image_calls{0};
 std::atomic<unsigned int> g_tex_sub_image_calls{0};
 std::atomic<unsigned int> g_compressed_calls{0};
 std::atomic<unsigned int> g_compressed_sub_calls{0};
+std::atomic<unsigned int> g_context_info_mask{0};
+std::atomic<bool> g_compressed_formats_logged{false};
 
 template <typename T>
 T next_function(const char* name) {
@@ -194,6 +196,60 @@ void GL_APIENTRY pavo_glTexSubImage2D(GLenum target, GLint level, GLint xoffset,
     next(target, level, xoffset, yoffset, width, height, format, type, pixels);
 }
 
+const GLubyte* GL_APIENTRY pavo_glGetString(GLenum name) {
+    using Fn = const GLubyte* (GL_APIENTRY *)(GLenum);
+    const Fn next = next_function<Fn>("glGetString");
+    if (!next) return nullptr;
+    const GLubyte* value = next(name);
+    if (!value) return value;
+    unsigned int bit = 0;
+    const char* label = nullptr;
+    switch (name) {
+        case GL_VENDOR: bit = 1u; label = "GL_VENDOR"; break;
+        case GL_RENDERER: bit = 2u; label = "GL_RENDERER"; break;
+        case GL_VERSION: bit = 4u; label = "GL_VERSION"; break;
+        case GL_SHADING_LANGUAGE_VERSION: bit = 8u; label = "GLSL"; break;
+        default: break;
+    }
+    if (bit != 0) {
+        const unsigned int previous = g_context_info_mask.fetch_or(bit);
+        if ((previous & bit) == 0) {
+            __android_log_print(ANDROID_LOG_INFO, "PavoGLES", "%s: %s",
+                    label, reinterpret_cast<const char*>(value));
+        }
+    }
+    return value;
+}
+
+void GL_APIENTRY pavo_glGetIntegerv(GLenum pname, GLint* params) {
+    using Fn = void (GL_APIENTRY *)(GLenum, GLint*);
+    const Fn next = next_function<Fn>("glGetIntegerv");
+    if (!next) return;
+    next(pname, params);
+    if (!params || pname != 0x86A2 || g_compressed_formats_logged.exchange(true)) return;
+    const GLint count = params[0];
+    if (count <= 0 || count > 128) {
+        __android_log_print(ANDROID_LOG_INFO, "PavoGLES",
+                "GL_NUM_COMPRESSED_TEXTURE_FORMATS: %d", count);
+        return;
+    }
+    std::vector<GLint> formats;
+    try {
+        formats.resize(static_cast<size_t>(count));
+    } catch (...) {
+        __android_log_print(ANDROID_LOG_WARN, "PavoGLES",
+                "No memory to inspect compressed texture format list (%d)", count);
+        return;
+    }
+    next(0x86A3, formats.data());
+    __android_log_print(ANDROID_LOG_INFO, "PavoGLES",
+            "GL_COMPRESSED_TEXTURE_FORMATS count=%d", count);
+    for (GLint format : formats) {
+        __android_log_print(ANDROID_LOG_INFO, "PavoGLES",
+                "compressed texture format=0x%x", format);
+    }
+}
+
 void GL_APIENTRY pavo_glCompressedTexImage2D(GLenum target, GLint level, GLenum internalformat,
                                              GLsizei width, GLsizei height, GLint border,
                                              GLsizei imageSize, const void* data) {
@@ -248,9 +304,15 @@ EglFuncPointer layer_get_proc_address(const char* name, EglFuncPointer next) {
         g_next[name] = next;
         return reinterpret_cast<EglFuncPointer>(pavo_glCompressedTexSubImage2D);
     }
-    if (std::strcmp(name, "glGetString") == 0 || std::strcmp(name, "glGetIntegerv") == 0) {
+    if (std::strcmp(name, "glGetString") == 0) {
         std::lock_guard<std::mutex> lock(g_mutex);
         g_next[name] = next;
+        return reinterpret_cast<EglFuncPointer>(pavo_glGetString);
+    }
+    if (std::strcmp(name, "glGetIntegerv") == 0) {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        g_next[name] = next;
+        return reinterpret_cast<EglFuncPointer>(pavo_glGetIntegerv);
     }
     return next;
 }
