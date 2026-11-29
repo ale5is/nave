@@ -50,6 +50,11 @@ public class GlesLayerActivity extends Activity {
         info.setPadding(0, 12, 0, 12);
         root.addView(info);
 
+        Button diagnostics = new Button(this);
+        diagnostics.setText("ABRIR DIAGNÓSTICO DE GPU Y FORMATOS");
+        diagnostics.setOnClickListener(v -> startActivity(new Intent(this, OpenGlDiagnosticsActivity.class)));
+        root.addView(diagnostics);
+
         games = new Spinner(this);
         root.addView(games);
 
@@ -170,7 +175,6 @@ public class GlesLayerActivity extends Activity {
                     for (String key : KEYS) {
                         String old = RootShell.run("settings get global " + key, 5000);
                         if (old == null) {
-                            RootShell.run("rm -f " + quote(destination), 5000);
                             showResult("No se pudo leer el ajuste global " + key + ". Se canceló antes de modificar el sistema.");
                             return;
                         }
@@ -178,7 +182,6 @@ public class GlesLayerActivity extends Activity {
                     }
                     String oldScale = RootShell.run("getprop debug.pavo.gles.texture_scale", 5000);
                     if (oldScale == null) {
-                        RootShell.run("rm -f " + quote(destination), 5000);
                         showResult("No se pudo respaldar la propiedad de escala. Se canceló antes de modificar el sistema.");
                         return;
                     }
@@ -186,7 +189,6 @@ public class GlesLayerActivity extends Activity {
                     backup.putBoolean("backup_valid", true);
                     backup.putString("pending_package", target);
                     if (!backup.commit()) {
-                        RootShell.run("rm -f " + quote(destination), 5000);
                         showResult("No se pudo guardar el respaldo en el almacenamiento de Pavo. No se modificó la configuración.");
                         return;
                     }
@@ -207,7 +209,6 @@ public class GlesLayerActivity extends Activity {
                     boolean restored = restoreSystemSettings(prefs);
                     if (restored) {
                         prefs.edit().clear().commit();
-                        RootShell.run("rm -f " + quote(destination), 5000);
                     }
                     showResult(restored
                             ? "Falló la activación o la verificación. Se revirtieron los ajustes originales."
@@ -218,7 +219,6 @@ public class GlesLayerActivity extends Activity {
                     boolean restored = restoreSystemSettings(prefs);
                     if (restored) {
                         prefs.edit().clear().commit();
-                        RootShell.run("rm -f " + quote(destination), 5000);
                     }
                     showResult(restored
                             ? "No se pudo guardar el estado de la instalación. Se revirtieron los ajustes."
@@ -300,7 +300,7 @@ public class GlesLayerActivity extends Activity {
                     return;
                 }
                 prefs.edit().clear().commit();
-                showResult("Ajustes anteriores restaurados y biblioteca retirada. Reinicia el juego para descartar cualquier capa ya cargada en memoria.");
+                showResult("Ajustes anteriores restaurados. Reinicia el juego para descartar cualquier capa ya cargada en memoria.");
             } finally {
                 busy = false;
             }
@@ -317,8 +317,8 @@ public class GlesLayerActivity extends Activity {
     private void showStatus() {
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         String active = prefs.getString("active_package", "");
-        status.setText("Biblioteca incluida en: " + getApplicationInfo().nativeLibraryDir
-                + "/libGLES_pavo.so\nAndroid actual: API " + Build.VERSION.SDK_INT
+        status.setText("Biblioteca nativa empaquetada para ARMv7 y ARM64; paquete de búsqueda: " + getPackageName()
+                + "\nAndroid actual: API " + Build.VERSION.SDK_INT
                 + "\nEstado guardado: " + (prefs.getBoolean("backup_valid", false)
                 ? "configuración pendiente de restaurar · " + (active.isEmpty() ? "paquete no confirmado" : active)
                 : "sin cambios globales activos")
