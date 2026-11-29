@@ -221,6 +221,10 @@ public class GlesLayerActivity extends Activity {
                 }
                 if (!prefs.edit().putString("active_package", target).putString("active_scale", scale).remove("pending_package").commit()) {
                     boolean restored = restoreSystemSettings(prefs);
+                    if (restored) {
+                        prefs.edit().clear().commit();
+                        RootShell.run("rm -f " + quote(destination), 5000);
+                    }
                     showResult(restored
                             ? "No se pudo guardar el estado de la instalación. Se revirtieron los ajustes."
                             : "No se pudo guardar el estado y tampoco completar la reversión. El respaldo sigue disponible.");
@@ -289,6 +293,12 @@ public class GlesLayerActivity extends Activity {
                 String oldScale = prefs.getString("old_texture_scale", "");
                 command.append(" && setprop debug.pavo.gles.texture_scale ")
                         .append(oldScale == null || oldScale.trim().isEmpty() ? "1.0" : quote(oldScale.trim()));
+                for (String key : KEYS) {
+                    command.append(" && test \"$(settings get global ").append(key).append(")\" = ")
+                            .append(quote(normalizeNull(prefs.getString("old_" + key, "null"))));
+                }
+                command.append(" && test \"$(getprop debug.pavo.gles.texture_scale)\" = ")
+                        .append(quote(oldScale == null || oldScale.trim().isEmpty() ? "1.0" : oldScale.trim()));
                 command.append(" && rm -f /data/local/debug/gles/libGLES_pavo.so");
                 String result = RootShell.run(command.toString(), 15000);
                 if (result == null) {
