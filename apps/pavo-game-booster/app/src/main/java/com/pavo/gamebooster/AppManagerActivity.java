@@ -246,21 +246,39 @@ public class AppManagerActivity extends Activity {
 
         new Thread(() -> {
             String result = RootShell.run(command.toString(), Math.max(15000, safe.size() * 1200L));
-            runOnUiThread(() -> {
-                if (result == null) {
-                    status.setText("No se pudieron cerrar las aplicaciones. Hace falta Root autorizado; el modo ADB sin Root todavía no está integrado.");
-                } else {
-                    status.setText("Se enviaron órdenes de cierre para " + safe.size() +
+            if (result != null) {
+                runOnUiThread(() -> {
+                    status.setText("Se enviaron órdenes Root de cierre para " + safe.size() +
                             " aplicaciones. Android puede reiniciar algunos servicios automáticamente.");
-                    selectedPackages.clear();
-                    updatingSelection = true;
-                    for (CheckBox item : appChecks) item.setChecked(false);
-                    selectAll.setChecked(false);
-                    updatingSelection = false;
-                    updateCloseButton();
+                    clearSelection();
+                });
+                return;
+            }
+            runOnUiThread(() -> {
+                if (HibernationAccessibilityService.isEnabled(this)) {
+                    status.setText("Modo sin Root: automatizando Ajustes del sistema para cerrar las aplicaciones marcadas…");
+                    HibernationAccessibilityService.startBatch(this, safe);
+                    clearSelection();
+                } else {
+                    new AlertDialog.Builder(this)
+                            .setTitle("Permiso de accesibilidad necesario")
+                            .setMessage("Como Hibernator, Pavo necesita el servicio de Accesibilidad para abrir la ficha de cada aplicación y pulsar «Forzar detención». No usa Root, pero Android requiere que actives este permiso manualmente. El servicio solo automatiza esta operación cuando tú la inicias.")
+                            .setNegativeButton("CANCELAR", null)
+                            .setPositiveButton("ABRIR ACCESIBILIDAD", (d, w) ->
+                                    startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)))
+                            .show();
                 }
             });
         }, "PavoCloseAll").start();
+    }
+
+    private void clearSelection() {
+        selectedPackages.clear();
+        updatingSelection = true;
+        for (CheckBox item : appChecks) item.setChecked(false);
+        selectAll.setChecked(false);
+        updatingSelection = false;
+        updateCloseButton();
     }
 
     private void release(ApplicationInfo app) {
