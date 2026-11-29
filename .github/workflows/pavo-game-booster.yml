@@ -1,0 +1,58 @@
+name: Pavo Game Booster Android CI
+
+on:
+  push:
+    branches: [ pavo-game-booster ]
+    paths:
+      - 'apps/pavo-game-booster/**'
+      - '.github/workflows/pavo-game-booster.yml'
+  pull_request:
+    paths:
+      - 'apps/pavo-game-booster/**'
+      - '.github/workflows/pavo-game-booster.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pavo-game-booster-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  debug-apk:
+    name: Compile API 21+ APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configure Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Compile debug APK
+        working-directory: apps/pavo-game-booster
+        run: gradle --no-daemon clean assembleDebug
+
+      - name: Verify APK
+        run: |
+          test -s apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk
+          file apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk
+          sha256sum apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pavo-game-booster-debug-${{ github.sha }}
+          path: apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
