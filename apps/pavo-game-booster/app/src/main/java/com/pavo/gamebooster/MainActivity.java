@@ -71,7 +71,7 @@ public class MainActivity extends Activity {
 
     private void refreshMetrics() {
         metrics.setText(DeviceMetrics.device() + "\n\n" + DeviceMetrics.cpu()
-                + "\n" + DeviceMetrics.frequency() + "\n" + DeviceMetrics.memory(this)
+                + "\n" + DeviceMetrics.frequency() + "\n" + DeviceMetrics.gpu() + "\n" + DeviceMetrics.memory(this)
                 + "\n" + DeviceMetrics.temperature());
     }
 
