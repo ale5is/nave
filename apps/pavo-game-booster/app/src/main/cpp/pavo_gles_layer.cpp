@@ -21,7 +21,6 @@ std::mutex g_mutex;
 std::atomic<unsigned int> g_tex_image_calls{0};
 std::atomic<unsigned int> g_tex_sub_image_calls{0};
 std::atomic<unsigned int> g_compressed_calls{0};
-thread_local GLint g_unpack_alignment = 4;
 
 template <typename T>
 T next_function(const char* name) {
@@ -83,14 +82,13 @@ bool resize_pixels(const void* source, GLsizei width, GLsizei height, GLint chan
     return true;
 }
 
-void GL_APIENTRY pavo_glPixelStorei(GLenum pname, GLint param) {
-    using Fn = void (GL_APIENTRY *)(GLenum, GLint);
-    const Fn next = next_function<Fn>("glPixelStorei");
-    if (!next) return;
-    if (pname == GL_UNPACK_ALIGNMENT && (param == 1 || param == 2 || param == 4 || param == 8)) {
-        g_unpack_alignment = param;
-    }
-    next(pname, param);
+GLint current_unpack_alignment() {
+    using Fn = void (GL_APIENTRY *)(GLenum, GLint*);
+    const Fn get_integer = next_function<Fn>("glGetIntegerv");
+    GLint alignment = 4;
+    if (get_integer) get_integer(GL_UNPACK_ALIGNMENT, &alignment);
+    if (alignment != 1 && alignment != 2 && alignment != 4 && alignment != 8) return 4;
+    return alignment;
 }
 
 void GL_APIENTRY pavo_glTexImage2D(GLenum target, GLint level, GLint internalformat,
@@ -115,7 +113,7 @@ void GL_APIENTRY pavo_glTexImage2D(GLenum target, GLint level, GLint internalfor
             std::vector<unsigned char> resized;
             GLsizei actual_width = width;
             GLsizei actual_height = height;
-            if (resize_pixels(pixels, width, height, channels, g_unpack_alignment,
+            if (resize_pixels(pixels, width, height, channels, current_unpack_alignment(),
                               scale, resized, actual_width, actual_height)) {
                 if (call <= 8) {
                     __android_log_print(ANDROID_LOG_INFO, "PavoGLES",
@@ -150,10 +148,8 @@ void GL_APIENTRY pavo_glTexSubImage2D(GLenum target, GLint level, GLint xoffset,
             && safe_es2_client_memory()) {
         const GLint new_x = static_cast<GLint>(std::floor(xoffset * scale));
         const GLint new_y = static_cast<GLint>(std::floor(yoffset * scale));
-        const GLsizei new_width = std::max<GLsizei>(1,
-                static_cast<GLsizei>(std::floor((xoffset + width) * scale)) - new_x);
-        const GLsizei new_height = std::max<GLsizei>(1,
-                static_cast<GLsizei>(std::floor((yoffset + height) * scale)) - new_y);
+        const GLsizei new_width = std::max<GLsizei>(1, static_cast<GLsizei>(std::floor(width * scale)));
+        const GLsizei new_height = std::max<GLsizei>(1, static_cast<GLsizei>(std::floor(height * scale)));
         if (new_width < width || new_height < height || new_x != xoffset || new_y != yoffset) {
             if (!pixels) {
                 next(target, level, new_x, new_y, new_width, new_height, format, type, nullptr);
@@ -215,12 +211,9 @@ EglFuncPointer layer_get_proc_address(const char* name, EglFuncPointer next) {
         g_next[name] = next;
         return reinterpret_cast<EglFuncPointer>(pavo_glCompressedTexImage2D);
     }
-    if (std::strcmp(name, "glPixelStorei") == 0 || std::strcmp(name, "glGetString") == 0) {
+    if (std::strcmp(name, "glGetString") == 0 || std::strcmp(name, "glGetIntegerv") == 0) {
         std::lock_guard<std::mutex> lock(g_mutex);
         g_next[name] = next;
-        if (std::strcmp(name, "glPixelStorei") == 0) {
-            return reinterpret_cast<EglFuncPointer>(pavo_glPixelStorei);
-        }
     }
     return next;
 }
