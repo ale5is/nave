@@ -125,6 +125,8 @@ public class GlesLayerActivity extends Activity {
             status.setText("Selecciona una aplicación ejecutable.");
             return;
         }
+        final String scale = textureScale.getSelectedItemPosition() == 1 ? "0.75"
+                : (textureScale.getSelectedItemPosition() == 2 ? "0.50" : "1.00");
         status.setText("Instalando capa y guardando los ajustes gráficos anteriores…");
         new Thread(() -> {
             if (!RootShell.isAvailable()) {
@@ -132,8 +134,6 @@ public class GlesLayerActivity extends Activity {
                 return;
             }
             String source = getApplicationInfo().nativeLibraryDir + "/libGLES_pavo.so";
-            String scale = textureScale.getSelectedItemPosition() == 1 ? "0.75"
-                    : (textureScale.getSelectedItemPosition() == 2 ? "0.50" : "1.00");
             String destination = "/data/local/debug/gles/libGLES_pavo.so";
             String install = "mkdir -p /data/local/debug/gles && cp " + quote(source) + " " + destination
                     + " && chmod 0644 " + destination;
@@ -179,6 +179,10 @@ public class GlesLayerActivity extends Activity {
                 return;
             }
             SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+            if (!prefs.getBoolean("backup_valid", false)) {
+                runOnUiThread(() -> status.setText("No hay una configuración anterior guardada para restaurar."));
+                return;
+            }
             StringBuilder command = new StringBuilder();
             for (String key : KEYS) {
                 if (command.length() > 0) command.append(" && ");
