@@ -78,19 +78,19 @@ public class DisplayTuningActivity extends Activity {
 
     private void apply() {
         if (!validSize() || !validDensity()) return;
-        saveOriginal();
+        if (!saveOriginal()) return;
         execute("wm size " + value(width) + "x" + value(height) + " && wm density " + value(density));
     }
 
     private void applySize() {
         if (!validSize()) return;
-        saveOriginal();
+        if (!saveOriginal()) return;
         execute("wm size " + value(width) + "x" + value(height));
     }
 
     private void applyDensity() {
         if (!validDensity()) return;
-        saveOriginal();
+        if (!saveOriginal()) return;
         execute("wm density " + value(density));
     }
 
@@ -111,13 +111,14 @@ public class DisplayTuningActivity extends Activity {
     }
     private String value(EditText e){return e.getText().toString().trim();}
 
-    private void saveOriginal() {
-        if(prefs.getBoolean("saved",false)) return;
+    private boolean saveOriginal() {
+        if(prefs.getBoolean("saved",false)) return true;
         String size=RootShell.run("wm size",3000);
         String dpi=RootShell.run("wm density",3000);
-        if(size==null||dpi==null){info.setText("No se pudieron leer los valores actuales con Root.");return;}
+        if(size==null||dpi==null){info.setText("No se pudo obtener acceso Root. No se aplicó ningún cambio.");return false;}
         prefs.edit().putBoolean("saved",true).putString("size",overrideValue(size,"size"))
                 .putString("density",overrideValue(dpi,"density")).apply();
+        return true;
     }
 
     private String overrideValue(String dump,String type) {
@@ -159,7 +160,7 @@ public class DisplayTuningActivity extends Activity {
         Display display=wm.getDefaultDisplay();
         display.getRealMetrics(dm);
         info.setText("Pantalla actual: "+dm.widthPixels+" × "+dm.heightPixels+" px · "+dm.densityDpi+" DPI\\n"+
-                (RootShell.isAvailable()?"Root disponible":"Root no disponible: edición avanzada bloqueada"));
+                "El cambio por comandos wm requiere Root en esta versión.");
         if(width.getText().length()==0) width.setText(String.valueOf(dm.widthPixels));
         if(height.getText().length()==0) height.setText(String.valueOf(dm.heightPixels));
         if(density.getText().length()==0) density.setText(String.valueOf(dm.densityDpi));
