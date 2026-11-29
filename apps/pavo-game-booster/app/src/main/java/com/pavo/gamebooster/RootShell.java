@@ -44,14 +44,29 @@ public final class RootShell {
             readerThread.setDaemon(true);
             readerThread.start();
 
-            if (!process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
-                process.destroyForcibly();
+            long deadline = System.currentTimeMillis() + timeoutMs;
+            boolean finished = false;
+            while (System.currentTimeMillis() < deadline) {
+                try {
+                    process.exitValue();
+                    finished = true;
+                    break;
+                } catch (IllegalThreadStateException runningProcess) {
+                    try { Thread.sleep(50); } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        process.destroy();
+                        return null;
+                    }
+                }
+            }
+            if (!finished) {
+                process.destroy();
                 return null;
             }
             if (process.exitValue() != 0) return null;
             return output.get(500, TimeUnit.MILLISECONDS);
         } catch (Exception e) {
-            if (process != null) process.destroyForcibly();
+            if (process != null) process.destroy();
             return null;
         }
     }
