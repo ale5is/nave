@@ -42,7 +42,7 @@ public class OverlayService extends Service {
             String cpu = DeviceMetrics.cpu();
             String freq = DeviceMetrics.frequency();
             String temp = DeviceMetrics.temperature();
-            String snapshot = fps + "\\n" + cpu + "\\n" + freq + "\\n" + temp;
+            String snapshot = fps + "\n" + cpu + "\n" + freq + "\n" + temp;
             main.post(() -> { if (view != null) view.setText(snapshot); });
         }, 2, 5, TimeUnit.SECONDS);
     }
@@ -54,7 +54,7 @@ public class OverlayService extends Service {
         view.setTextSize(12);
         view.setPadding(16, 12, 16, 12);
         view.setBackgroundColor(0xDD142238);
-        view.setText("PAVO MONITOR\\nMidiendo…");
+        view.setText("PAVO MONITOR\nMidiendo…");
         int type = Build.VERSION.SDK_INT >= 26
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 : WindowManager.LayoutParams.TYPE_PHONE;
