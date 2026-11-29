@@ -60,6 +60,11 @@ public class MainActivity extends Activity {
         display.setOnClickListener(v -> startActivity(new Intent(this, DisplayTuningActivity.class)));
         layout.addView(display);
 
+        Button graphics = new Button(this);
+        graphics.setText("PERFILES GRÁFICOS POR JUEGO");
+        graphics.setOnClickListener(v -> startActivity(new Intent(this, GameGraphicsActivity.class)));
+        layout.addView(graphics);
+
         Button fps = new Button(this);
         fps.setText("MEDIR FPS DEL JUEGO");
         fps.setOnClickListener(v -> new Thread(() -> {
