@@ -33,7 +33,7 @@ Esta versión solo comprueba el acceso Root. No modifica governors, frecuencias,
 - Resolución y densidad: aplica overrides mediante `wm size` y `wm density` con Root; guarda los overrides anteriores y permite restaurarlos o volver a los valores físicos. Los límites de entrada evitan resoluciones y densidades extremas. Tras aplicar un cambio inicia una reversión automática a los 20 segundos si el usuario no lo confirma; es una protección de mejor esfuerzo mientras el proceso siga vivo. Si un comando de restauración falla, conserva el respaldo.
 - Sin Root, el gestor permite consultar apps y abrir ajustes. En Android 13 o anterior intenta liberar procesos con la API pública (no garantiza force-stop). En Android 14+, no se permite finalizar apps ajenas sin privilegios elevados.
 - Shizuku es una vía opcional de privilegios ADB en Android 6+; no es compatible con el Philips Android 5/API 22. En ese TV, para controles desde la propia app se requiere Root; los comandos ADB externos pueden ejecutarse desde otro dispositivo.
-- No es un clon de GLTools. No se interceptan llamadas OpenGL ES, no se inyectan shaders ni se reemplazan texturas, y no se falsifican datos de GPU/CPU/RAM. Esas funciones requieren una capa de compatibilidad nativa y pruebas específicas por juego/GPU.
+- No es un clon completo de GLTools. No se recompilan shaders, no se convierte ni recomprime ETC/DXT/PVRTC/ASTC, no se fuerza MSAA/CSAA y no se falsifican datos de GPU/CPU/RAM. Esas funciones requieren decodificadores/codificadores y pruebas específicas por formato y GPU.
 
 
 ## Cierre de aplicaciones sin Root (estilo Hibernator)
@@ -58,14 +58,14 @@ Esta versión solo comprueba el acceso Root. No modifica governors, frecuencias,
 
 ## Capa GLES nativa de diagnóstico por juego (Android 10+)
 - Se incorpora una biblioteca NDK/CMake llamada `libGLES_pavo.so`, compilada para `armeabi-v7a` y `arm64-v8a`.
-- Implementa las dos entradas exigidas por Android GLES LayerLoader: `AndroidGLESLayer_Initialize` y `AndroidGLESLayer_GetProcAddress`. Intercepta `glTexImage2D` y `glCompressedTexImage2D`, conserva el puntero de la siguiente capa/controlador y reenvía los argumentos sin modificarlos.
-- Registra en Logcat, bajo la etiqueta `PavoGLES`, hasta ocho llamadas por proceso para cada función: objetivo, nivel, dimensiones, formato, tipo y tamaño de datos. No vuelca el contenido de las texturas.
+- Implementa las dos entradas exigidas por Android GLES LayerLoader: `AndroidGLESLayer_Initialize` y `AndroidGLESLayer_GetProcAddress`. Intercepta `glTexImage2D`, `glTexSubImage2D` y `glCompressedTexImage2D`, conserva los punteros de la siguiente capa/controlador y registra llamadas.
+- Registra en Logcat, bajo la etiqueta `PavoGLES`, metadatos limitados de las primeras llamadas de cada función. No vuelca el contenido de las texturas.
 - La pantalla CAPA GLES NATIVA permite seleccionar aplicaciones instaladas, copiar la biblioteca a `/data/local/debug/gles`, configurar la capa para un paquete mediante los ajustes globales documentados y restaurar los cuatro valores anteriores. La restauración también elimina la biblioteca copiada.
 - Requiere Android 10/API 29+, Root concedido y GLES 2.0+. Tras activar, el juego debe cerrarse por completo y volver a abrirse. La carga puede depender de las políticas del firmware, del cargador EGL y del acceso Root efectivo.
-- Esta primera versión es deliberadamente una capa de observación de paso directo: NO reduce texturas, no cambia formatos, no recompila shaders y no altera llamadas. Es una base verificable para probar el cargador y observar qué rutas utiliza cada juego antes de introducir transformaciones.
+- Incluye una reducción experimental opcional de texturas sin comprimir RGB/RGBA con `GL_UNSIGNED_BYTE` en GLES 2.0. Escalas 75% y 50%; 100% deja los datos intactos. Aplica muestreo por vecino más cercano a `glTexImage2D` y `glTexSubImage2D`. La función se desactiva automáticamente para GLES 3.x y cuando se anuncia `pixel_buffer_object`; no transforma texturas comprimidas ni otros formatos/tipos. Puede alterar calidad, coordenadas, subregiones y compatibilidad de juegos; requiere pruebas por juego. La ruta por defecto es 100%.
 - Android 5.1/API 22 del Philips no tiene el GLES LayerLoader oficial. El instalador se bloquea en esas versiones; para ese televisor se necesita un mecanismo EGL específico del firmware, todavía no implementado.
 - La capa se instala para un paquete por vez porque los ajustes usados por el cargador son globales del sistema. Al desactivarla se restauran los valores guardados antes de la primera activación.
-- La instrumentación puede afectar el rendimiento; úsala para diagnóstico, no como optimización de FPS. No está validada aún en dispositivos reales.
+- La capa y el reescalado pueden afectar rendimiento y calidad; son experimentales, no prometen aumentar FPS y todavía no están validados en dispositivos reales.
 
 ## Compilación nativa
 - Gradle usa NDK 27.2.12479018 y CMake 3.22.1 desde GitHub Actions.
