@@ -45,7 +45,7 @@ public class GlesLayerActivity extends Activity {
         root.addView(title);
 
         TextView info = new TextView(this);
-        info.setText("Capa experimental para Android 10/API 29+. Requiere Root y autorización del cargador del sistema. La escala 75%/50% solo procesa texturas RGB/RGBA sin comprimir en GLES 2.0; usa 100% para mantenerlas intactas. Solo puede haber un juego configurado porque los ajustes del cargador son globales.");
+        info.setText("Capa experimental para Android 10/API 29+. Requiere Root y autorización del cargador del sistema. Pavo se instala con bibliotecas ARMv7 y ARM64 para que el cargador seleccione la arquitectura del proceso objetivo. La escala 75%/50% solo procesa texturas RGB/RGBA sin comprimir en GLES 2.0; usa 100% para mantenerlas intactas. Solo puede haber un juego configurado porque los ajustes del cargador son globales.");
         info.setTextColor(0xFFEAF2FF);
         info.setPadding(0, 12, 0, 12);
         root.addView(info);
@@ -160,13 +160,8 @@ public class GlesLayerActivity extends Activity {
                     return;
                 }
 
-                String source = getApplicationInfo().nativeLibraryDir + "/libGLES_pavo.so";
-                String destination = "/data/local/debug/gles/libGLES_pavo.so";
-                String copied = RootShell.run("mkdir -p /data/local/debug/gles && cp "
-                        + quote(source) + " " + quote(destination) + " && chmod 0644 "
-                        + quote(destination) + " && test -s " + quote(destination), 20000);
-                if (copied == null) {
-                    showResult("No se pudo instalar la biblioteca nativa. No se tocaron los ajustes gráficos.");
+                if (!new java.io.File(getApplicationInfo().nativeLibraryDir + "/libGLES_pavo.so").isFile()) {
+                    showResult("No se encontró la biblioteca GLES de la arquitectura activa de Pavo. Reinstala el APK generado con ambas ABI.");
                     return;
                 }
 
@@ -215,7 +210,7 @@ public class GlesLayerActivity extends Activity {
                         RootShell.run("rm -f " + quote(destination), 5000);
                     }
                     showResult(restored
-                            ? "Falló la activación o la verificación. Se revirtieron los ajustes originales y se retiró la biblioteca."
+                            ? "Falló la activación o la verificación. Se revirtieron los ajustes originales."
                             : "Falló la activación y la reversión automática no pudo completarse. El respaldo permanece guardado: pulsa DESACTIVAR Y RESTAURAR AJUSTES para reintentar.");
                     return;
                 }
@@ -299,7 +294,6 @@ public class GlesLayerActivity extends Activity {
                 }
                 command.append(" && test \"$(getprop debug.pavo.gles.texture_scale)\" = ")
                         .append(quote(oldScale == null || oldScale.trim().isEmpty() ? "1.0" : oldScale.trim()));
-                command.append(" && rm -f /data/local/debug/gles/libGLES_pavo.so");
                 String result = RootShell.run(command.toString(), 15000);
                 if (result == null) {
                     showResult("No se pudo confirmar la restauración. El respaldo se conserva para reintentar.");
