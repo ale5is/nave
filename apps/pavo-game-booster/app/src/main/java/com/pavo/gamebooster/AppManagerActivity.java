@@ -1,6 +1,7 @@
 package com.pavo.gamebooster;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.ActivityManager;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
@@ -111,7 +112,13 @@ public class AppManagerActivity extends Activity {
 
         Button force = new Button(this);
         force.setText("FORZAR · ROOT");
-        force.setOnClickListener(v -> forceStop(app));
+        force.setEnabled(!app.packageName.equals(getPackageName()));
+        force.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("Forzar detención")
+                .setMessage("Se detendrán los procesos de " + label(app) + (system ? ", una aplicación del sistema. Puede dejar de funcionar una parte de Android." : "") + ". ¿Continuar?")
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Forzar", (dialog, which) -> forceStop(app))
+                .show());
         actions.addView(force,new LinearLayout.LayoutParams(0,-2,1));
         card.addView(actions);
     }
