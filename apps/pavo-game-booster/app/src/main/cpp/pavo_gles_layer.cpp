@@ -24,10 +24,10 @@ T next_function(const char* name) {
     return reinterpret_cast<T>(it->second);
 }
 
-void APIENTRY pavo_glTexImage2D(GLenum target, GLint level, GLint internalformat,
+void GL_APIENTRY pavo_glTexImage2D(GLenum target, GLint level, GLint internalformat,
                                 GLsizei width, GLsizei height, GLint border,
                                 GLenum format, GLenum type, const void* pixels) {
-    using Fn = void (APIENTRY *)(GLenum, GLint, GLint, GLsizei, GLsizei, GLint,
+    using Fn = void (GL_APIENTRY *)(GLenum, GLint, GLint, GLsizei, GLsizei, GLint,
                                  GLenum, GLenum, const void*);
     const Fn next = next_function<Fn>("glTexImage2D");
     if (!next) return;
@@ -40,10 +40,10 @@ void APIENTRY pavo_glTexImage2D(GLenum target, GLint level, GLint internalformat
     next(target, level, internalformat, width, height, border, format, type, pixels);
 }
 
-void APIENTRY pavo_glCompressedTexImage2D(GLenum target, GLint level, GLenum internalformat,
+void GL_APIENTRY pavo_glCompressedTexImage2D(GLenum target, GLint level, GLenum internalformat,
                                           GLsizei width, GLsizei height, GLint border,
                                           GLsizei imageSize, const void* data) {
-    using Fn = void (APIENTRY *)(GLenum, GLint, GLenum, GLsizei, GLsizei, GLint,
+    using Fn = void (GL_APIENTRY *)(GLenum, GLint, GLenum, GLsizei, GLsizei, GLint,
                                  GLsizei, const void*);
     const Fn next = next_function<Fn>("glCompressedTexImage2D");
     if (!next) return;
