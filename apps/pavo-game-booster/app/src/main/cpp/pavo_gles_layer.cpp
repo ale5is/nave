@@ -5,6 +5,7 @@
 #include <sys/system_properties.h>
 #include <atomic>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
@@ -21,6 +22,7 @@ std::mutex g_mutex;
 std::atomic<unsigned int> g_tex_image_calls{0};
 std::atomic<unsigned int> g_tex_sub_image_calls{0};
 std::atomic<unsigned int> g_compressed_calls{0};
+std::atomic<unsigned int> g_compressed_sub_calls{0};
 
 template <typename T>
 T next_function(const char* name) {
@@ -50,9 +52,12 @@ bool safe_es2_client_memory() {
 }
 
 GLsizei aligned_stride(GLsizei width, GLint channels, GLint alignment) {
-    const GLsizei raw = width * channels;
-    const GLsizei a = alignment > 0 ? alignment : 4;
-    return ((raw + a - 1) / a) * a;
+    if (width <= 0 || channels <= 0) return 0;
+    const int64_t raw = static_cast<int64_t>(width) * channels;
+    const int64_t a = alignment > 0 ? alignment : 4;
+    const int64_t stride = ((raw + a - 1) / a) * a;
+    if (stride <= 0 || stride > 128ll * 1024ll * 1024ll) return 0;
+    return static_cast<GLsizei>(stride);
 }
 
 bool resize_pixels(const void* source, GLsizei width, GLsizei height, GLint channels,
@@ -64,8 +69,11 @@ bool resize_pixels(const void* source, GLsizei width, GLsizei height, GLint chan
     if (new_width < 1 || new_height < 1 || (new_width == width && new_height == height)) return false;
     const GLsizei source_stride = aligned_stride(width, channels, alignment);
     const GLsizei target_stride = aligned_stride(new_width, channels, alignment);
+    if (source_stride <= 0 || target_stride <= 0) return false;
     const size_t total = static_cast<size_t>(target_stride) * static_cast<size_t>(new_height);
-    if (total == 0 || total > 128u * 1024u * 1024u) return false;
+    const size_t source_total = static_cast<size_t>(source_stride) * static_cast<size_t>(height);
+    if (total == 0 || total > 128u * 1024u * 1024u
+            || source_total == 0 || source_total > 128u * 1024u * 1024u) return false;
     output.assign(total, 0);
     const auto* input = static_cast<const unsigned char*>(source);
     for (GLsizei y = 0; y < new_height; ++y) {
@@ -101,8 +109,9 @@ void GL_APIENTRY pavo_glTexImage2D(GLenum target, GLint level, GLint internalfor
     const unsigned int call = ++g_tex_image_calls;
     const GLint channels = format == GL_RGBA ? 4 : (format == GL_RGB ? 3 : 0);
     const float scale = configured_scale();
-    if (scale < 0.999f && border == 0 && type == GL_UNSIGNED_BYTE && channels != 0
-            && safe_es2_client_memory()) {
+    if (scale < 0.999f && width > 0 && height > 0 && width <= 32768 && height <= 32768
+            && border == 0 && internalformat == static_cast<GLint>(format)
+            && type == GL_UNSIGNED_BYTE && channels != 0 && safe_es2_client_memory()) {
         const GLsizei new_width = std::max<GLsizei>(1, static_cast<GLsizei>(std::floor(width * scale)));
         const GLsizei new_height = std::max<GLsizei>(1, static_cast<GLsizei>(std::floor(height * scale)));
         if (new_width < width || new_height < height) {
@@ -144,13 +153,15 @@ void GL_APIENTRY pavo_glTexSubImage2D(GLenum target, GLint level, GLint xoffset,
     const unsigned int call = ++g_tex_sub_image_calls;
     const GLint channels = format == GL_RGBA ? 4 : (format == GL_RGB ? 3 : 0);
     const float scale = configured_scale();
-    if (scale < 0.999f && type == GL_UNSIGNED_BYTE && channels != 0
-            && safe_es2_client_memory()) {
-        const GLint new_x = static_cast<GLint>(std::floor(xoffset * scale));
-        const GLint new_y = static_cast<GLint>(std::floor(yoffset * scale));
-        const GLsizei new_width = static_cast<GLsizei>(std::floor((xoffset + width) * scale)) - new_x;
-        const GLsizei new_height = static_cast<GLsizei>(std::floor((yoffset + height) * scale)) - new_y;
-        if (new_width <= 0 || new_height <= 0) return;
+    if (scale < 0.999f && xoffset >= 0 && yoffset >= 0 && width > 0 && height > 0
+            && width <= 32768 && height <= 32768 && type == GL_UNSIGNED_BYTE
+            && channels != 0 && safe_es2_client_memory()) {
+        const GLint new_x = static_cast<GLint>(std::floor(static_cast<double>(xoffset) * scale));
+        const GLint new_y = static_cast<GLint>(std::floor(static_cast<double>(yoffset) * scale));
+        const GLint end_x = static_cast<GLint>(std::ceil((static_cast<double>(xoffset) + width) * scale));
+        const GLint end_y = static_cast<GLint>(std::ceil((static_cast<double>(yoffset) + height) * scale));
+        const GLsizei new_width = std::max<GLsizei>(1, end_x - new_x);
+        const GLsizei new_height = std::max<GLsizei>(1, end_y - new_y);
         if (new_width < width || new_height < height || new_x != xoffset || new_y != yoffset) {
             if (!pixels) {
                 next(target, level, new_x, new_y, new_width, new_height, format, type, nullptr);
@@ -191,6 +202,22 @@ void GL_APIENTRY pavo_glCompressedTexImage2D(GLenum target, GLint level, GLenum 
     next(target, level, internalformat, width, height, border, imageSize, data);
 }
 
+void GL_APIENTRY pavo_glCompressedTexSubImage2D(GLenum target, GLint level,
+        GLint xoffset, GLint yoffset, GLsizei width, GLsizei height,
+        GLenum format, GLsizei imageSize, const void* data) {
+    using Fn = void (GL_APIENTRY *)(GLenum, GLint, GLint, GLint, GLsizei, GLsizei,
+                                    GLenum, GLsizei, const void*);
+    const Fn next = next_function<Fn>("glCompressedTexSubImage2D");
+    if (!next) return;
+    const unsigned int call = ++g_compressed_sub_calls;
+    if (call <= 8) {
+        __android_log_print(ANDROID_LOG_INFO, "PavoGLES",
+                "glCompressedTexSubImage2D #%u target=0x%x level=%d offset=%d,%d size=%dx%d format=0x%x bytes=%d (passthrough; no recompression)",
+                call, target, level, xoffset, yoffset, width, height, format, imageSize);
+    }
+    next(target, level, xoffset, yoffset, width, height, format, imageSize, data);
+}
+
 EglFuncPointer layer_get_proc_address(const char* name, EglFuncPointer next) {
     if (!name) return next;
     if (std::strcmp(name, "glTexImage2D") == 0) {
@@ -207,6 +234,11 @@ EglFuncPointer layer_get_proc_address(const char* name, EglFuncPointer next) {
         std::lock_guard<std::mutex> lock(g_mutex);
         g_next[name] = next;
         return reinterpret_cast<EglFuncPointer>(pavo_glCompressedTexImage2D);
+    }
+    if (std::strcmp(name, "glCompressedTexSubImage2D") == 0) {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        g_next[name] = next;
+        return reinterpret_cast<EglFuncPointer>(pavo_glCompressedTexSubImage2D);
     }
     if (std::strcmp(name, "glGetString") == 0 || std::strcmp(name, "glGetIntegerv") == 0) {
         std::lock_guard<std::mutex> lock(g_mutex);
