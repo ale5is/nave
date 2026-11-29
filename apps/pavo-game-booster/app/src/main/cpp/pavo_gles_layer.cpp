@@ -196,6 +196,33 @@ void GL_APIENTRY pavo_glTexSubImage2D(GLenum target, GLint level, GLint xoffset,
     next(target, level, xoffset, yoffset, width, height, format, type, pixels);
 }
 
+void log_game_texture_capabilities() {
+    if (g_compressed_formats_logged.exchange(true)) return;
+    using Fn = void (GL_APIENTRY *)(GLenum, GLint*);
+    const Fn next = next_function<Fn>("glGetIntegerv");
+    if (!next) return;
+    GLint max_texture = 0;
+    GLint count = 0;
+    next(GL_MAX_TEXTURE_SIZE, &max_texture);
+    next(0x86A2, &count);
+    __android_log_print(ANDROID_LOG_INFO, "PavoGLES",
+            "game GL_MAX_TEXTURE_SIZE=%d compressed_format_count=%d", max_texture, count);
+    if (count <= 0 || count > 128) return;
+    std::vector<GLint> formats;
+    try {
+        formats.resize(static_cast<size_t>(count));
+    } catch (...) {
+        __android_log_print(ANDROID_LOG_WARN, "PavoGLES",
+                "No memory to inspect compressed texture format list (%d)", count);
+        return;
+    }
+    next(0x86A3, formats.data());
+    for (GLint format : formats) {
+        __android_log_print(ANDROID_LOG_INFO, "PavoGLES",
+                "game compressed texture format=0x%x", format);
+    }
+}
+
 const GLubyte* GL_APIENTRY pavo_glGetString(GLenum name) {
     using Fn = const GLubyte* (GL_APIENTRY *)(GLenum);
     const Fn next = next_function<Fn>("glGetString");
@@ -217,6 +244,7 @@ const GLubyte* GL_APIENTRY pavo_glGetString(GLenum name) {
             __android_log_print(ANDROID_LOG_INFO, "PavoGLES", "%s: %s",
                     label, reinterpret_cast<const char*>(value));
         }
+        if (name == GL_VERSION && (previous & bit) == 0) log_game_texture_capabilities();
     }
     return value;
 }
@@ -226,27 +254,25 @@ void GL_APIENTRY pavo_glGetIntegerv(GLenum pname, GLint* params) {
     const Fn next = next_function<Fn>("glGetIntegerv");
     if (!next) return;
     next(pname, params);
-    if (!params || pname != 0x86A2 || g_compressed_formats_logged.exchange(true)) return;
-    const GLint count = params[0];
-    if (count <= 0 || count > 128) {
+    if (pname == 0x86A2 && params && !g_compressed_formats_logged.exchange(true)) {
+        const GLint count = params[0];
         __android_log_print(ANDROID_LOG_INFO, "PavoGLES",
                 "GL_NUM_COMPRESSED_TEXTURE_FORMATS: %d", count);
-        return;
-    }
-    std::vector<GLint> formats;
-    try {
-        formats.resize(static_cast<size_t>(count));
-    } catch (...) {
-        __android_log_print(ANDROID_LOG_WARN, "PavoGLES",
-                "No memory to inspect compressed texture format list (%d)", count);
-        return;
-    }
-    next(0x86A3, formats.data());
-    __android_log_print(ANDROID_LOG_INFO, "PavoGLES",
-            "GL_COMPRESSED_TEXTURE_FORMATS count=%d", count);
-    for (GLint format : formats) {
-        __android_log_print(ANDROID_LOG_INFO, "PavoGLES",
-                "compressed texture format=0x%x", format);
+        if (count > 0 && count <= 128) {
+            std::vector<GLint> formats;
+            try {
+                formats.resize(static_cast<size_t>(count));
+            } catch (...) {
+                __android_log_print(ANDROID_LOG_WARN, "PavoGLES",
+                        "No memory to inspect compressed texture format list (%d)", count);
+                return;
+            }
+            next(0x86A3, formats.data());
+            for (GLint format : formats) {
+                __android_log_print(ANDROID_LOG_INFO, "PavoGLES",
+                        "compressed texture format=0x%x", format);
+            }
+        }
     }
 }
 
