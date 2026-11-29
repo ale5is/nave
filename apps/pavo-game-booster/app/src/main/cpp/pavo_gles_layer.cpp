@@ -68,7 +68,8 @@ bool resize_pixels(const void* source, GLsizei width, GLsizei height, GLint chan
     if (!source || width <= 0 || height <= 0 || (channels != 3 && channels != 4)) return false;
     new_width = requested_width;
     new_height = requested_height;
-    if (new_width < 1 || new_height < 1 || (new_width == width && new_height == height)) return false;
+    if (new_width < 1 || new_height < 1 || (new_width == width && new_height == height
+            && source_x_offset == target_x_offset && source_y_offset == target_y_offset)) return false;
     const GLsizei source_stride = aligned_stride(width, channels, alignment);
     const GLsizei target_stride = aligned_stride(new_width, channels, alignment);
     if (source_stride <= 0 || target_stride <= 0) return false;
@@ -115,7 +116,7 @@ void GL_APIENTRY pavo_glTexImage2D(GLenum target, GLint level, GLint internalfor
     const float scale = configured_scale();
     if (scale < 0.999f && width > 0 && height > 0 && width <= 32768 && height <= 32768
             && border == 0 && internalformat == static_cast<GLint>(format)
-            && type == GL_UNSIGNED_BYTE && channels != 0 && safe_es2_client_memory()) {
+            && type == GL_UNSIGNED_BYTE && channels != 0 && pixels != nullptr && safe_es2_client_memory()) {
         const GLsizei new_width = std::max<GLsizei>(1, static_cast<GLsizei>(std::floor(width * scale)));
         const GLsizei new_height = std::max<GLsizei>(1, static_cast<GLsizei>(std::floor(height * scale)));
         if (new_width < width || new_height < height) {
@@ -167,10 +168,6 @@ void GL_APIENTRY pavo_glTexSubImage2D(GLenum target, GLint level, GLint xoffset,
         const GLsizei new_width = std::max<GLsizei>(1, end_x - new_x);
         const GLsizei new_height = std::max<GLsizei>(1, end_y - new_y);
         if (new_width < width || new_height < height || new_x != xoffset || new_y != yoffset) {
-            if (!pixels) {
-                next(target, level, new_x, new_y, new_width, new_height, format, type, nullptr);
-                return;
-            }
             std::vector<unsigned char> resized;
             GLsizei actual_width = width;
             GLsizei actual_height = height;
