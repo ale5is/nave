@@ -31,6 +31,7 @@ public class OverlayService extends Service {
         startForeground(41, notification());
         if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) { stopSelf(); return; }
         showOverlay();
+        FpsReader.start();
         startSampling();
     }
 
@@ -43,7 +44,7 @@ public class OverlayService extends Service {
             String temp = DeviceMetrics.temperature();
             String snapshot = fps + "\\n" + cpu + "\\n" + freq + "\\n" + temp;
             main.post(() -> { if (view != null) view.setText(snapshot); });
-        }, 0, 3, TimeUnit.SECONDS);
+        }, 2, 5, TimeUnit.SECONDS);
     }
 
     private void showOverlay() {
@@ -84,6 +85,7 @@ public class OverlayService extends Service {
 
     @Override public void onDestroy() {
         if (worker != null) worker.shutdownNow();
+        FpsReader.stop();
         main.removeCallbacksAndMessages(null);
         if (wm != null && view != null) try { wm.removeView(view); } catch (Exception ignored) {}
         stopForeground(true);
