@@ -102,6 +102,18 @@ public class AppManagerActivity extends Activity {
         loadApps();
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        if (status != null) {
+            android.content.SharedPreferences queue = getSharedPreferences("hibernation_queue", MODE_PRIVATE);
+            if (!queue.getString("queue", "").isEmpty() && !queue.getBoolean("active", false)) {
+                status.setText("Cierre sin Root terminado: " + queue.getInt("closed", 0) +
+                        " detenidas; " + queue.getInt("skipped", 0) +
+                        " omitidas porque Ajustes no mostró un botón compatible.");
+            }
+        }
+    }
+
     private void loadApps() {
         list.removeAllViews();
         selectedPackages.clear();
