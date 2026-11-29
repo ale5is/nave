@@ -135,7 +135,7 @@ public class OpenGlDiagnosticsActivity extends Activity {
 
             out.append("EGL_VERSION: ").append(safeString(egl.eglQueryString(display, EGL10.EGL_VERSION))).append("\n");
             out.append("EGL_VENDOR: ").append(safeString(egl.eglQueryString(display, EGL10.EGL_VENDOR))).append("\n");
-            out.append("EGL_CLIENT_APIS: ").append(safeString(egl.eglQueryString(display, EGL10.EGL_CLIENT_APIS))).append("\n");
+            out.append("EGL_CLIENT_APIS: ").append(safeString(egl.eglQueryString(display, 0x308D))).append("\n");
             out.append("EGL_EXTENSIONS: ").append(safeString(egl.eglQueryString(display, EGL10.EGL_EXTENSIONS))).append("\n");
             out.append("EGL_INITIALIZED_VERSION: ").append(version[0]).append('.').append(version[1]).append("\n");
             out.append("GL_VENDOR: ").append(vendor).append("\n");
