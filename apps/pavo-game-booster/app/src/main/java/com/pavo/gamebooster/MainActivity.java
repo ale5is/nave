@@ -6,7 +6,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
-import android.view.Gravity;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -47,7 +46,7 @@ public class MainActivity extends Activity {
         root.setText("COMPROBAR ROOT");
         root.setOnClickListener(v -> new Thread(() -> {
             boolean granted = RootShell.isAvailable();
-            runOnUiThread(() -> metrics.setText(metrics.getText() + "\\nRoot: " + (granted ? "concedido" : "no disponible")));
+            runOnUiThread(() -> metrics.setText(metrics.getText() + "\nRoot: " + (granted ? "concedido" : "no disponible")));
         }).start());
         layout.addView(root);
 
@@ -73,8 +72,7 @@ public class MainActivity extends Activity {
     private void refreshMetrics() {
         metrics.setText(DeviceMetrics.device() + "\n\n" + DeviceMetrics.cpu()
                 + "\n" + DeviceMetrics.frequency() + "\n" + DeviceMetrics.memory(this)
-                + "\n" + DeviceMetrics.temperature()
-                + "\nRoot: " + (RootShell.isAvailable() ? "concedido" : "no disponible"));
+                + "\n" + DeviceMetrics.temperature());
     }
 
     private void startOverlay() {
