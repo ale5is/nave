@@ -26,6 +26,7 @@ public class GlesLayerActivity extends Activity {
             "gpu_debug_layers_gles", "gpu_debug_layer_app"
     };
     private Spinner games;
+    private Spinner textureScale;
     private TextView status;
     private final List<String> packages = new ArrayList<>();
 
@@ -50,6 +51,17 @@ public class GlesLayerActivity extends Activity {
 
         games = new Spinner(this);
         root.addView(games);
+
+        TextView scaleLabel = new TextView(this);
+        scaleLabel.setText("ESCALA EXPERIMENTAL DE TEXTURAS RGB/RGBA (SOLO GLES 2.0)");
+        scaleLabel.setTextColor(0xFFEAF2FF);
+        scaleLabel.setPadding(0, 14, 0, 4);
+        root.addView(scaleLabel);
+
+        textureScale = new Spinner(this);
+        String[] scales = {"100% · sin cambios", "75% · reducir texturas", "50% · reducir texturas"};
+        textureScale.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, scales));
+        root.addView(textureScale);
 
         Button enable = new Button(this);
         enable.setText("INSTALAR Y ACTIVAR PARA ESTE JUEGO");
@@ -120,6 +132,8 @@ public class GlesLayerActivity extends Activity {
                 return;
             }
             String source = getApplicationInfo().nativeLibraryDir + "/libGLES_pavo.so";
+            String scale = textureScale.getSelectedItemPosition() == 1 ? "0.75"
+                    : (textureScale.getSelectedItemPosition() == 2 ? "0.50" : "1.00");
             String destination = "/data/local/debug/gles/libGLES_pavo.so";
             String install = "mkdir -p /data/local/debug/gles && cp " + quote(source) + " " + destination
                     + " && chmod 0644 " + destination;
@@ -137,18 +151,23 @@ public class GlesLayerActivity extends Activity {
                     editor.putString("old_" + key, old == null ? "null" : old.trim());
                 }
             }
+            if (!prefs.contains("old_texture_scale")) {
+                String oldScale = RootShell.run("getprop debug.pavo.gles.texture_scale", 5000);
+                editor.putString("old_texture_scale", oldScale == null ? "" : oldScale.trim());
+            }
             editor.putBoolean("backup_valid", true);
             editor.apply();
 
             String configure = "settings put global enable_gpu_debug_layers 1"
                     + " && settings put global gpu_debug_app " + target
                     + " && settings put global gpu_debug_layers_gles libGLES_pavo.so"
-                    + " && settings put global gpu_debug_layer_app " + getPackageName();
+                    + " && settings put global gpu_debug_layer_app " + getPackageName()
+                    + " && setprop debug.pavo.gles.texture_scale " + scale;
             String result = RootShell.run(configure, 10000);
             runOnUiThread(() -> status.setText(result == null
                     ? "La biblioteca se instaló, pero no se pudieron activar los ajustes de capa."
-                    : "Capa instalada y configurada para " + target
-                    + ". Cierra el juego completamente y vuelve a abrirlo. Es una capa de seguimiento: todavía no modifica texturas ni shaders."));
+                    : "Capa instalada para " + target + ". Escala elegida: " + scale
+                    + ". Solo reduce subidas de textura RGB/RGBA sin comprimir en GLES 2.0; formatos comprimidos y GLES 3.x pasan intactos. Cierra y vuelve a abrir el juego."));
         }, "PavoGlesLayerSetup").start();
     }
 
@@ -170,6 +189,10 @@ public class GlesLayerActivity extends Activity {
                     command.append("settings put global ").append(key).append(" ").append(quote(old.trim()));
                 }
             }
+            String oldScale = prefs.getString("old_texture_scale", "");
+            if (command.length() > 0) command.append(" && ");
+            command.append("setprop debug.pavo.gles.texture_scale ")
+                    .append(oldScale == null || oldScale.trim().isEmpty() ? "1.0" : quote(oldScale.trim()));
             String result = RootShell.run(command.toString(), 10000);
             if (result != null) {
                 prefs.edit().clear().apply();
