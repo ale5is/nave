@@ -84,6 +84,11 @@ public class GlesLayerActivity extends Activity {
         disable.setOnClickListener(v -> disableLayer());
         root.addView(disable);
 
+        Button logs = new Button(this);
+        logs.setText("VER LOGCAT DE LA CAPA PAVOGLES");
+        logs.setOnClickListener(v -> readLayerLogs());
+        root.addView(logs);
+
         status = new TextView(this);
         status.setTextColor(0xFFEAF2FF);
         status.setTextSize(14);
@@ -305,6 +310,38 @@ public class GlesLayerActivity extends Activity {
                 busy = false;
             }
         }, "PavoGlesLayerRestore").start();
+    }
+
+    private void readLayerLogs() {
+        if (busy) return;
+        busy = true;
+        status.setText("Leyendo los registros PavoGLES…");
+        new Thread(() -> {
+            try {
+                if (!RootShell.isAvailable()) {
+                    showResult("Se necesita Root para consultar el registro completo del sistema.");
+                    return;
+                }
+                String logs = RootShell.run("logcat -d -v threadtime -s PavoGLES:I", 10000);
+                if (logs == null) {
+                    showResult("No se pudo consultar Logcat. Comprueba el permiso Root.");
+                    return;
+                }
+                if (logs.trim().isEmpty()) {
+                    showResult("No hay registros PavoGLES. Cierra el juego completamente, vuelve a abrirlo y consulta otra vez. La ausencia de registros no permite distinguir por sí sola entre juego sin GLES, cargador bloqueado o capa no encontrada.");
+                    return;
+                }
+                StringBuilder report = new StringBuilder();
+                report.append("REGISTROS PAVOGLES\n");
+                report.append("La línea 'Pavo GLES texture layer initialized' confirma que el cargador entró en la capa. Las líneas glTex* muestran llamadas observadas; no garantizan una mejora de rendimiento.\n\n");
+                String[] lines = logs.split("\\r?\\n");
+                int start = Math.max(0, lines.length - 80);
+                for (int i = start; i < lines.length; i++) report.append(lines[i]).append('\n');
+                showResult(report.toString());
+            } finally {
+                busy = false;
+            }
+        }, "PavoGlesLayerLogs").start();
     }
 
     private void launchSelected() {
