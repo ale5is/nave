@@ -56,8 +56,26 @@ Esta versión solo comprueba el acceso Root. No modifica governors, frecuencias,
 - El diagnóstico consulta GLES2 porque es la base común relevante para el Philips Android 5.1/Mali-450 y Android moderno. No inspecciona Vulkan.
 - Android 10+ dispone de capas GLES oficiales para interceptación. Para cargar una capa externa en una app objetivo se necesita Root o que esa app sea depurable; la API 29+ por sí sola no habilita la inyección en juegos arbitrarios. Android 5.1 no tiene LayerLoader: el soporte de interceptación para ese TV requiere una capa nativa alternativa específica del firmware/controlador EGL y no se activa con este diagnóstico.
 
+## Capa GLES nativa de diagnóstico por juego (Android 10+)
+- Se incorpora una biblioteca NDK/CMake llamada `libGLES_pavo.so`, compilada para `armeabi-v7a` y `arm64-v8a`.
+- Implementa las dos entradas exigidas por Android GLES LayerLoader: `AndroidGLESLayer_Initialize` y `AndroidGLESLayer_GetProcAddress`. Intercepta `glTexImage2D` y `glCompressedTexImage2D`, conserva el puntero de la siguiente capa/controlador y reenvía los argumentos sin modificarlos.
+- Registra en Logcat, bajo la etiqueta `PavoGLES`, hasta ocho llamadas por proceso para cada función: objetivo, nivel, dimensiones, formato, tipo y tamaño de datos. No vuelca el contenido de las texturas.
+- La pantalla CAPA GLES NATIVA permite seleccionar aplicaciones instaladas, copiar la biblioteca a `/data/local/debug/gles`, configurar la capa para un paquete mediante los ajustes globales documentados y restaurar los cuatro valores anteriores. La restauración también elimina la biblioteca copiada.
+- Requiere Android 10/API 29+, Root concedido y GLES 2.0+. Tras activar, el juego debe cerrarse por completo y volver a abrirse. La carga puede depender de las políticas del firmware, del cargador EGL y del acceso Root efectivo.
+- Esta primera versión es deliberadamente una capa de observación de paso directo: NO reduce texturas, no cambia formatos, no recompila shaders y no altera llamadas. Es una base verificable para probar el cargador y observar qué rutas utiliza cada juego antes de introducir transformaciones.
+- Android 5.1/API 22 del Philips no tiene el GLES LayerLoader oficial. El instalador se bloquea en esas versiones; para ese televisor se necesita un mecanismo EGL específico del firmware, todavía no implementado.
+- La capa se instala para un paquete por vez porque los ajustes usados por el cargador son globales del sistema. Al desactivarla se restauran los valores guardados antes de la primera activación.
+- La instrumentación puede afectar el rendimiento; úsala para diagnóstico, no como optimización de FPS. No está validada aún en dispositivos reales.
+
+## Compilación nativa
+- Gradle usa NDK 27.2.12479018 y CMake 3.22.1 desde GitHub Actions.
+- El workflow instala NDK/CMake, compila APK y verifica que ambas bibliotecas ARM estén empaquetadas.
+- La CI comprueba el empaquetado ABI; la validación de carga real, exportaciones EGL en el dispositivo y comportamiento por juego sigue pendiente.
+
 ## Referencias técnicas
 - Hibernator describe su método de cierre como un servicio de Accesibilidad que lee la ventana de Ajustes y pulsa el control de Forzar detención: https://play.google.com/store/apps/details?id=com.tafayor.hibernator
 - Android documenta el estado nativo de hibernación como una función del sistema Android 12+ que fuerza la detención, revoca permisos y elimina caché/artefactos; no es equivalente a un simple cierre: https://source.android.com/docs/core/perf/hiber
 - Android Game Mode documenta las intervenciones de escala de búfer y FPS, sus versiones/dispositivos compatibles y los comandos de evaluación: https://developer.android.com/games/optimize/adpf/gamemode/gamemode-interventions
+- Android GLES Layers y ABI de inicialización: https://developer.android.com/ndk/guides/rootless-debug-gles
+- Compilación NDK/CMake con Gradle: https://developer.android.com/studio/projects/gradle-external-native-builds
 - GLTools era un proxy OpenGL ES que requería Root y podía interceptar texturas, shaders y parámetros del contexto gráfico: https://www.appbrain.com/app/gltools-%5Broot%5D-%F0%9F%8E%AE-games-and-graphics-optimizer/com.n0n3m4.gltools
