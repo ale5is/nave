@@ -170,7 +170,7 @@ public class OpenGlDiagnosticsActivity extends Activity {
             out.append("\nEXTENSIONES DE TEXTURAS\n");
             appendExtension(out, extensions, "GL_OES_compressed_ETC1_RGB8_texture", "ETC1");
             out.append("ETC2: ").append(versionString.contains("OpenGL ES 3.") || versionString.contains("OpenGL ES 3 ")
-                    ? "incluido en GLES 3.x" : "no se puede confirmar con este contexto GLES2").append("\\n");
+                    ? "incluido en GLES 3.x" : "no se puede confirmar con este contexto GLES2").append("\n");
             appendExtension(out, extensions, "GL_EXT_texture_compression_s3tc", "S3TC / DXT");
             appendExtension(out, extensions, "GL_EXT_texture_compression_dxt1", "DXT1");
             appendExtension(out, extensions, "GL_IMG_texture_compression_pvrtc", "PowerVR PVRTC");
