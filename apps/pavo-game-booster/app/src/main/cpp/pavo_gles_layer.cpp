@@ -158,7 +158,7 @@ void GL_APIENTRY pavo_glTexSubImage2D(GLenum target, GLint level, GLint xoffset,
             std::vector<unsigned char> resized;
             GLsizei actual_width = width;
             GLsizei actual_height = height;
-            if (resize_pixels(pixels, width, height, channels, g_unpack_alignment,
+            if (resize_pixels(pixels, width, height, channels, current_unpack_alignment(),
                               scale, resized, actual_width, actual_height)) {
                 next(target, level, new_x, new_y, actual_width, actual_height,
                      format, type, resized.data());
