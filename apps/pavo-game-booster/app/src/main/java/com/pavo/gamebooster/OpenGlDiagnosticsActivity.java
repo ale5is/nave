@@ -143,7 +143,7 @@ public class OpenGlDiagnosticsActivity extends Activity {
             out.append("GL_VERSION: ").append(versionString).append("\n");
             out.append("GLSL: ").append(shading).append("\n");
             out.append("CAPA GLES DEL SISTEMA: ").append(Build.VERSION.SDK_INT >= 29
-                    ? "disponible desde Android 10; la carga externa requiere Root o app objetivo depurable"
+                    ? "disponible desde Android 10; la carga externa exige app depurable, opt-in de manifiesto API 30+ o sistema userdebug"
                     : "no disponible: Android anterior a 10").append("\n\n");
 
             out.append("LÍMITES DEL CONTROLADOR\n");
