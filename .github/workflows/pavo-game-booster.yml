@@ -55,6 +55,12 @@ jobs:
           file apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk
           unzip -l apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk | grep 'lib/armeabi-v7a/libGLES_pavo.so'
           unzip -l apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/libGLES_pavo.so'
+          unzip -p apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk lib/armeabi-v7a/libGLES_pavo.so > /tmp/pavo-armv7.so
+          unzip -p apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk lib/arm64-v8a/libGLES_pavo.so > /tmp/pavo-arm64.so
+          readelf -Ws /tmp/pavo-armv7.so | grep 'AndroidGLESLayer_Initialize'
+          readelf -Ws /tmp/pavo-armv7.so | grep 'AndroidGLESLayer_GetProcAddress'
+          readelf -Ws /tmp/pavo-arm64.so | grep 'AndroidGLESLayer_Initialize'
+          readelf -Ws /tmp/pavo-arm64.so | grep 'AndroidGLESLayer_GetProcAddress'
           sha256sum apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload APK artifact
