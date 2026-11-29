@@ -150,6 +150,12 @@ public class OpenGlDiagnosticsActivity extends Activity {
             out.append("GL_MAX_TEXTURE_SIZE: ").append(query(GLES20.GL_MAX_TEXTURE_SIZE)).append("\n");
             out.append("GL_MAX_CUBE_MAP_TEXTURE_SIZE: ").append(query(0x851C)).append("\n");
             out.append("GL_MAX_TEXTURE_IMAGE_UNITS: ").append(query(0x8872)).append("\n");
+            out.append("GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS: ").append(query(0x8B4C)).append("\n");
+            out.append("GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS: ").append(query(0x8B4D)).append("\n");
+            out.append("GL_MAX_RENDERBUFFER_SIZE: ").append(query(0x84E8)).append("\n");
+            int[] viewport = new int[2];
+            GLES20.glGetIntegerv(0x0D3A, viewport, 0);
+            out.append("GL_MAX_VIEWPORT_DIMS: ").append(viewport[0]).append(" x ").append(viewport[1]).append("\n");
             out.append("GL_MAX_VERTEX_ATTRIBS: ").append(query(0x8869)).append("\n");
             out.append("GL_MAX_VARYING_VECTORS: ").append(query(0x8DFC)).append("\n");
             out.append("GL_MAX_FRAGMENT_UNIFORM_VECTORS: ").append(query(0x8DFD)).append("\n\n");
@@ -169,20 +175,33 @@ public class OpenGlDiagnosticsActivity extends Activity {
 
             out.append("\nEXTENSIONES DE TEXTURAS\n");
             appendExtension(out, extensions, "GL_OES_compressed_ETC1_RGB8_texture", "ETC1");
-            out.append("ETC2: ").append(versionString.contains("OpenGL ES 3.") || versionString.contains("OpenGL ES 3 ")
-                    ? "incluido en GLES 3.x" : "no se puede confirmar con este contexto GLES2").append("\n");
+            boolean gles3 = versionString.contains("OpenGL ES 3.") || versionString.contains("OpenGL ES 3 ");
+            boolean etc2Extension = extensions.contains("GL_OES_compressed_ETC2_RGB8_texture")
+                    || extensions.contains("GL_OES_compressed_ETC2_RGBA8_texture");
+            out.append("ETC2: ").append(gles3 ? "incluido en GLES 3.x"
+                    : (etc2Extension ? "anunciado mediante extensión GLES2" : "no anunciado en el contexto GLES2")).append("\n");
+            appendExtension(out, extensions, "GL_OES_compressed_ETC2_RGB8_texture", "ETC2 RGB8");
+            appendExtension(out, extensions, "GL_OES_compressed_ETC2_RGBA8_texture", "ETC2 RGBA8");
+            appendExtension(out, extensions, "GL_OES_compressed_ETC2_punchthroughA_RGBA8_texture", "ETC2 punch-through alpha");
             appendExtension(out, extensions, "GL_EXT_texture_compression_s3tc", "S3TC / DXT");
             appendExtension(out, extensions, "GL_EXT_texture_compression_dxt1", "DXT1");
             appendExtension(out, extensions, "GL_IMG_texture_compression_pvrtc", "PowerVR PVRTC");
             appendExtension(out, extensions, "GL_AMD_compressed_ATC_texture", "AMD ATC");
             appendExtension(out, extensions, "GL_KHR_texture_compression_astc_ldr", "ASTC LDR");
+            appendExtension(out, extensions, "GL_KHR_texture_compression_astc_hdr", "ASTC HDR");
+            appendExtension(out, extensions, "GL_EXT_texture_compression_rgtc", "RGTC");
+            appendExtension(out, extensions, "GL_EXT_texture_compression_bptc", "BPTC");
             appendExtension(out, extensions, "GL_OES_texture_float", "Texturas float");
             appendExtension(out, extensions, "GL_OES_depth_texture", "Texturas depth");
             appendExtension(out, extensions, "GL_OES_packed_depth_stencil", "Depth/stencil empaquetado");
 
+            out.append("\nPERFIL DE COMPATIBILIDAD DEL CONTROLADOR\n");
+            out.append(gpuProfile(vendor, renderer, versionString)).append("\n");
+            out.append("El proceso de diagnóstico creó un contexto GLES2 independiente; no demuestra qué API utiliza un juego concreto ni qué formatos carga en ejecución.\n");
             out.append("\nINTERPRETACIÓN\n");
             out.append("Estos datos describen capacidades anunciadas por el controlador, no garantizan que un juego las utilice. No se fuerza ninguna extensión ni se interceptan llamadas del juego.\n");
-            out.append("La reducción real de texturas, la recompresión, los cambios de shaders y la emulación de GPU requieren una capa GLES compatible y pruebas por juego.\n");
+            out.append("ETC1/ETC2, S3TC/DXT, PVRTC, ATC y ASTC son formatos diferentes; no se deben intercambiar sin decodificar y volver a codificar con el formato exacto.\n");
+            out.append("La recompresión y el cambio de shaders no se activan automáticamente: requieren códecs, validación de calidad y compatibilidad por GPU/juego.\n");
             out.append("GLTools no soporta Vulkan; este diagnóstico consulta GLES2 mediante un contexto EGL temporal.\n");
 
         } catch (Throwable error) {
@@ -204,6 +223,26 @@ public class OpenGlDiagnosticsActivity extends Activity {
             }
         }
         return out.toString();
+    }
+
+    private static String gpuProfile(String vendor, String renderer, String version) {
+        String v = (vendor + " " + renderer).toLowerCase(Locale.US);
+        StringBuilder result = new StringBuilder();
+        if (v.contains("mali")) {
+            result.append("Familia ARM Mali detectada. Comprobar extensiones ETC/ASTC anunciadas por este controlador concreto; no asumir soporte por el nombre Mali.");
+        } else if (v.contains("adreno") || v.contains("qualcomm")) {
+            result.append("Familia Qualcomm Adreno detectada. Comprobar S3TC/ASTC/ETC según la lista real de extensiones; no habilitar formatos ausentes.");
+        } else if (v.contains("powervr") || v.contains("imagination")) {
+            result.append("Familia PowerVR detectada. Verificar PVRTC y extensiones adicionales en la lista real; no convertir formatos a ciegas.");
+        } else if (v.contains("swiftshader")) {
+            result.append("SwiftShader detectado: renderizador por software; la carga gráfica puede estar limitada por CPU.");
+        } else if (v.contains("intel")) {
+            result.append("Controlador Intel detectado. Las capacidades dependen del controlador EGL/GLES activo y no solo del hardware.");
+        } else {
+            result.append("Familia de GPU no clasificada automáticamente. Usar exclusivamente las extensiones y formatos enumerados arriba.");
+        }
+        result.append("\nAPI consultada: ").append(version);
+        return result.toString();
     }
 
     private static String safeString(String value) {
