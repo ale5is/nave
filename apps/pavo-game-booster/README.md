@@ -29,6 +29,8 @@ Esta versión solo comprueba el acceso Root. No modifica governors, frecuencias,
 
 ## Nuevos apartados
 - Gestor de aplicaciones: enumera aplicaciones instaladas (incluidas las de sistema), abre su ficha de ajustes y solicita liberar procesos en versiones Android donde la API lo permite. Esto no equivale a "Forzar detención". Desde Android 14, una app de terceros no puede finalizar procesos de otras apps mediante `killBackgroundProcesses`.
-- Resolución y densidad: aplica overrides mediante `wm size` y `wm density` con Root; guarda los overrides anteriores y permite restaurarlos o volver a los valores físicos. Los límites de entrada evitan resoluciones y densidades extremas.
-- Sin Root, el gestor sigue permitiendo consultar y abrir ajustes. Para acciones privilegiadas sin Root se planifica una integración opcional con Shizuku/ADB; no se promete compatibilidad en API 21/22.
+- Acción adicional `FORZAR · ROOT`: usa `am force-stop` para detener una app seleccionada, incluidas apps de sistema, únicamente tras autorización Root explícita. No permite detener Pavo Game Booster a sí misma.
+- Resolución y densidad: aplica overrides mediante `wm size` y `wm density` con Root; guarda los overrides anteriores y permite restaurarlos o volver a los valores físicos. Los límites de entrada evitan resoluciones y densidades extremas. Si un comando de restauración falla, conserva el respaldo.
+- Sin Root, el gestor permite consultar apps y abrir ajustes. En Android 13 o anterior intenta liberar procesos con la API pública (no garantiza force-stop). En Android 14+, no se permite finalizar apps ajenas sin privilegios elevados.
+- Shizuku es una vía opcional de privilegios ADB en Android 6+; no es compatible con el Philips Android 5/API 22. En ese TV, para controles desde la propia app se requiere Root; los comandos ADB externos pueden ejecutarse desde otro dispositivo.
 - No es un clon de GLTools. No se interceptan llamadas OpenGL ES, no se inyectan shaders ni se reemplazan texturas, y no se falsifican datos de GPU/CPU/RAM. Esas funciones requieren una capa de compatibilidad nativa y pruebas específicas por juego/GPU.
