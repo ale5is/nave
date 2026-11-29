@@ -129,13 +129,11 @@ public class DisplayTuningActivity extends Activity {
     private void restore() {
         if(!prefs.getBoolean("saved",false)){info.setText("No hay valores guardados.");return;}
         String s=prefs.getString("size","reset"), d=prefs.getString("density","reset");
-        execute("wm size " + safe(s) + " && wm density " + safe(d));
-        prefs.edit().clear().apply();
+        executeWithBackup("wm size " + safe(s) + " && wm density " + safe(d));
     }
 
     private void resetPhysical() {
-        execute("wm size reset && wm density reset");
-        prefs.edit().clear().apply();
+        executeWithBackup("wm size reset && wm density reset");
     }
 
     private String safe(String value) {
@@ -144,11 +142,24 @@ public class DisplayTuningActivity extends Activity {
     }
 
     private void execute(String command) {
+        runCommand(command, false);
+    }
+
+    private void executeWithBackup(String command) {
+        runCommand(command, true);
+    }
+
+    private void runCommand(String command, boolean clearBackupOnSuccess) {
         info.setText("Aplicando cambios…");
         new Thread(() -> {
             String result=RootShell.run(command,7000);
             runOnUiThread(() -> {
-                info.setText(result==null?"No se pudo aplicar. Comprueba que Root esté concedido.":"Comando aplicado. Revisa la pantalla; si no se adapta, restaura los valores.");
+                if (result == null) {
+                    info.setText("No se pudo aplicar. Se conservó el respaldo anterior.");
+                } else {
+                    if (clearBackupOnSuccess) prefs.edit().clear().apply();
+                    info.setText("Comando aplicado. Revisa la pantalla; si no se adapta, restaura los valores.");
+                }
                 showCurrent();
             });
         },"PavoDisplayCommand").start();
