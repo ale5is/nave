@@ -151,7 +151,7 @@ public class GlesLayerActivity extends Activity {
                 try {
                     ApplicationInfo targetInfo = getPackageManager().getApplicationInfo(target, PackageManager.GET_META_DATA);
                     boolean debuggable = (targetInfo.flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
-                    boolean manifestOptIn = targetInfo.metaData != null
+                    boolean manifestOptIn = targetInfo.targetSdkVersion >= 30 && targetInfo.metaData != null
                             && targetInfo.metaData.getBoolean("com.android.graphics.injectLayers.enable", false);
                     String buildType = RootShell.run("getprop ro.build.type", 3000);
                     boolean userdebug = buildType != null
