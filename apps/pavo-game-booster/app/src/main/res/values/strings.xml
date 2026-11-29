@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hibernation_accessibility_description">Automatiza el cierre solicitado de aplicaciones desde sus pantallas de información del sistema. Solo actúa durante una operación iniciada por el usuario.</string>
+</resources>
