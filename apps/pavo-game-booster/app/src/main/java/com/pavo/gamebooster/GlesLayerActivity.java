@@ -174,6 +174,10 @@ public class GlesLayerActivity extends Activity {
                     showResult("El APK instalado no contiene las dos bibliotecas GLES ARM. Reinstala el APK universal generado por GitHub Actions.");
                     return;
                 }
+                if (RootShell.run("rm -f /data/local/debug/gles/libGLES_pavo.so", 5000) == null) {
+                    showResult("No se pudo retirar una posible biblioteca antigua de ruta global. Se cancela para evitar que el cargador priorice una versión o arquitectura obsoleta.");
+                    return;
+                }
 
                 if (!prefs.getBoolean("backup_valid", false)) {
                     SharedPreferences.Editor backup = prefs.edit();
@@ -299,13 +303,14 @@ public class GlesLayerActivity extends Activity {
                 }
                 command.append(" && test \"$(getprop debug.pavo.gles.texture_scale)\" = ")
                         .append(quote(oldScale == null || oldScale.trim().isEmpty() ? "1.0" : oldScale.trim()));
+                command.append(" && rm -f /data/local/debug/gles/libGLES_pavo.so");
                 String result = RootShell.run(command.toString(), 15000);
                 if (result == null) {
                     showResult("No se pudo confirmar la restauración. El respaldo se conserva para reintentar.");
                     return;
                 }
                 prefs.edit().clear().commit();
-                showResult("Ajustes anteriores restaurados. Reinicia el juego para descartar cualquier capa ya cargada en memoria.");
+                showResult("Ajustes anteriores restaurados y biblioteca global antigua retirada. Reinicia el juego para descartar cualquier capa ya cargada en memoria.");
             } finally {
                 busy = false;
             }
