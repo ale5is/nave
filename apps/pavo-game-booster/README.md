@@ -34,3 +34,24 @@ Esta versión solo comprueba el acceso Root. No modifica governors, frecuencias,
 - Sin Root, el gestor permite consultar apps y abrir ajustes. En Android 13 o anterior intenta liberar procesos con la API pública (no garantiza force-stop). En Android 14+, no se permite finalizar apps ajenas sin privilegios elevados.
 - Shizuku es una vía opcional de privilegios ADB en Android 6+; no es compatible con el Philips Android 5/API 22. En ese TV, para controles desde la propia app se requiere Root; los comandos ADB externos pueden ejecutarse desde otro dispositivo.
 - No es un clon de GLTools. No se interceptan llamadas OpenGL ES, no se inyectan shaders ni se reemplazan texturas, y no se falsifican datos de GPU/CPU/RAM. Esas funciones requieren una capa de compatibilidad nativa y pruebas específicas por juego/GPU.
+
+
+## Cierre de aplicaciones sin Root (estilo Hibernator)
+- Si Root no está disponible, el gestor ofrece un modo de Accesibilidad opcional. El usuario debe activarlo manualmente desde Ajustes.
+- El servicio automatiza la ficha de información de cada paquete y busca el botón del sistema "Forzar detención" / "Force stop", después confirma el diálogo. Solo ejecuta la secuencia tras pulsar CERRAR TODO y confirmar en Pavo.
+- La automatización depende de los textos y la estructura de Ajustes del fabricante/idioma. Si no encuentra un botón reconocido, omite esa app; no usa comandos ocultos ni intenta matar procesos por PID.
+- El servicio puede leer el contenido accesible de la ventana activa, por eso se declara claramente y no debe activarse si el usuario no confía en esa automatización. El permiso puede revocarse en cualquier momento.
+- A diferencia de la hibernación nativa de Android 12+, este proceso solo fuerza la detención desde Ajustes. No revoca permisos, no borra caché/ART ni impide que el sistema o una notificación vuelvan a iniciar componentes.
+
+## Perfiles gráficos por juego (alternativa compatible a parte de GLTools)
+- Añade perfiles por paquete mediante intervenciones oficiales de Android Game Mode: escala del búfer de renderizado (70–100%) y FPS objetivo para modo rendimiento/ahorro cuando el dispositivo lo soporte.
+- Los cambios se guardan con `device_config game_overlay` y se activa el modo de juego con `cmd game mode`. Requiere Root en esta versión. Las intervenciones solo están disponibles en determinados dispositivos Android 12 y en Android 13+; los límites de FPS y la aplicación real dependen del fabricante, refresco, juego y de que el propio juego no haya optado por no usarlas.
+- Es necesario reiniciar el juego para que el cambio de escala de renderizado surta efecto. Se guarda la configuración anterior para restaurarla.
+- No se implementa un proxy OpenGL ES ni se inyecta código en juegos. Por eso no se ofrecen opciones falsas de recompresión/descompresión de texturas, downscale real de texturas, optimización de shaders, emulación de GPU/CPU/RAM, cambio de profundidad de color ni MSAA/CSAA forzado. Esas funciones de GLTools requieren interceptar llamadas gráficas y/o modificar el controlador del sistema, y no se pueden reproducir de forma genérica con una app Android ordinaria.
+- La detección de formatos de textura OpenGL depende de extensiones que exponga el controlador de cada GPU. No se fuerza ETC/ETC2/ASTC sobre un juego ya compilado.
+
+## Referencias técnicas
+- Hibernator describe su método de cierre como un servicio de Accesibilidad que lee la ventana de Ajustes y pulsa el control de Forzar detención: https://play.google.com/store/apps/details?id=com.tafayor.hibernator
+- Android documenta el estado nativo de hibernación como una función del sistema Android 12+ que fuerza la detención, revoca permisos y elimina caché/artefactos; no es equivalente a un simple cierre: https://source.android.com/docs/core/perf/hiber
+- Android Game Mode documenta las intervenciones de escala de búfer y FPS, sus versiones/dispositivos compatibles y los comandos de evaluación: https://developer.android.com/games/optimize/adpf/gamemode/gamemode-interventions
+- GLTools era un proxy OpenGL ES que requería Root y podía interceptar texturas, shaders y parámetros del contexto gráfico: https://www.appbrain.com/app/gltools-%5Broot%5D-%F0%9F%8E%AE-games-and-graphics-optimizer/com.n0n3m4.gltools
