@@ -47,7 +47,7 @@ public final class FpsReader {
         if (match < 0) {
             int layer = dump.indexOf("layerName = ");
             while (layer >= 0) {
-                int end = dump.indexOf("\\n", layer);
+                int end = dump.indexOf("\n", layer);
                 String name = dump.substring(layer, end < 0 ? dump.length() : end);
                 if (name.contains(pkg)) { match = layer; break; }
                 layer = dump.indexOf("layerName = ", end < 0 ? dump.length() : end);
@@ -70,7 +70,7 @@ public final class FpsReader {
         String list = RootShell.run("dumpsys SurfaceFlinger --list", 3500);
         if (list == null) return "FPS juego: SurfaceFlinger no accesible";
         String layer = null;
-        for (String line : list.split("\\n")) {
+        for (String line : list.split("\n")) {
             if (line.contains(pkg)) {
                 layer = line.trim();
                 if (line.contains("SurfaceView")) break;
@@ -80,7 +80,7 @@ public final class FpsReader {
         String latency = RootShell.run("dumpsys SurfaceFlinger --latency " + quote(layer), 3500);
         if (latency == null) return "FPS juego: --latency no disponible";
         List<Long> times = new ArrayList<>();
-        String[] lines = latency.split("\\n");
+        String[] lines = latency.split("\n");
         for (int i = 1; i < lines.length; i++) {
             String[] col = lines[i].trim().split("\\s+");
             if (col.length < 2) continue;
