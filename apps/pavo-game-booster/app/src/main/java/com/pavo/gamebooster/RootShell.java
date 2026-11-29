@@ -13,7 +13,7 @@ public final class RootShell {
         if (rootGranted != null) return rootGranted;
         synchronized (RootShell.class) {
             if (rootGranted == null) {
-                String result = execute("id", 2500);
+                String result = execute("id", 15000);
                 rootGranted = result != null && result.contains("uid=0");
             }
             return rootGranted;
