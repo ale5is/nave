@@ -65,6 +65,11 @@ public class MainActivity extends Activity {
         graphics.setOnClickListener(v -> startActivity(new Intent(this, GameGraphicsActivity.class)));
         layout.addView(graphics);
 
+        Button gl = new Button(this);
+        gl.setText("DIAGNÓSTICO OPENGL ES Y TEXTURAS");
+        gl.setOnClickListener(v -> startActivity(new Intent(this, OpenGlDiagnosticsActivity.class)));
+        layout.addView(gl);
+
         Button fps = new Button(this);
         fps.setText("MEDIR FPS DEL JUEGO");
         fps.setOnClickListener(v -> new Thread(() -> {
