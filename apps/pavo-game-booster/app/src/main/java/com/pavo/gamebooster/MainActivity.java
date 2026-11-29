@@ -70,6 +70,11 @@ public class MainActivity extends Activity {
         gl.setOnClickListener(v -> startActivity(new Intent(this, OpenGlDiagnosticsActivity.class)));
         layout.addView(gl);
 
+        Button layer = new Button(this);
+        layer.setText("CAPA GLES NATIVA POR JUEGO · ROOT");
+        layer.setOnClickListener(v -> startActivity(new Intent(this, GlesLayerActivity.class)));
+        layout.addView(layer);
+
         Button fps = new Button(this);
         fps.setText("MEDIR FPS DEL JUEGO");
         fps.setOnClickListener(v -> new Thread(() -> {
