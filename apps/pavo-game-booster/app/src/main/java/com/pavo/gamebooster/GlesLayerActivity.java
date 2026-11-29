@@ -133,6 +133,22 @@ public class GlesLayerActivity extends Activity {
                 runOnUiThread(() -> status.setText("Root no está disponible o fue denegado."));
                 return;
             }
+            try {
+                ApplicationInfo targetInfo = getPackageManager().getApplicationInfo(target, PackageManager.GET_META_DATA);
+                boolean debuggable = (targetInfo.flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+                boolean manifestOptIn = targetInfo.metaData != null
+                        && targetInfo.metaData.getBoolean("com.android.graphics.injectLayers.enable", false);
+                String buildType = RootShell.run("getprop ro.build.type", 3000);
+                boolean userdebug = buildType != null
+                        && ("userdebug".equals(buildType.trim()) || "eng".equals(buildType.trim()));
+                if (!debuggable && !manifestOptIn && !userdebug) {
+                    runOnUiThread(() -> status.setText("Android no autoriza cargar capas externas para este juego: no es depurable, no declara com.android.graphics.injectLayers.enable=true y el sistema no es userdebug/eng. Tener Root por sí solo no garantiza la carga. No se modificó la configuración."));
+                    return;
+                }
+            } catch (PackageManager.NameNotFoundException error) {
+                runOnUiThread(() -> status.setText("No se pudo verificar el paquete seleccionado."));
+                return;
+            }
             String source = getApplicationInfo().nativeLibraryDir + "/libGLES_pavo.so";
             String destination = "/data/local/debug/gles/libGLES_pavo.so";
             String install = "mkdir -p /data/local/debug/gles && cp " + quote(source) + " " + destination
