@@ -184,11 +184,6 @@ public class DisplayTuningActivity extends Activity {
         info.setText("Cambio confirmado. El respaldo original se conserva para restaurarlo manualmente.");
     }
 
-    @Override protected void onDestroy() {
-        safetyHandler.removeCallbacks(rollbackTask);
-        super.onDestroy();
-    }
-
     private void showCurrent() {
         DisplayMetrics dm=new DisplayMetrics();
         WindowManager wm=(WindowManager)getSystemService(WINDOW_SERVICE);
