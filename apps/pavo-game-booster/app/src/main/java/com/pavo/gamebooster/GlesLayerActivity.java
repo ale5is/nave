@@ -218,7 +218,7 @@ public class GlesLayerActivity extends Activity {
     private void showStatus() {
         status.setText("Capa nativa incluida: " + (getApplicationInfo().nativeLibraryDir)
                 + "/libGLES_pavo.so\nAndroid actual: API " + Build.VERSION.SDK_INT
-                + "\nLa capa intercepta glTexImage2D y glCompressedTexImage2D y registra metadatos limitados en Logcat. No reemplaza datos ni cambia el resultado gráfico.");
+                + "\nIntercepta glTexImage2D, glTexSubImage2D y glCompressedTexImage2D. La escala opcional solo procesa RGB/RGBA sin comprimir en GLES2; comprimidas, GLES3 y PBO pasan intactos.");
     }
 
     private static String quote(String value) {
