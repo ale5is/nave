@@ -73,11 +73,17 @@ bool resize_pixels(const void* source, GLsizei width, GLsizei height, GLint chan
     const GLsizei source_stride = aligned_stride(width, channels, alignment);
     const GLsizei target_stride = aligned_stride(new_width, channels, alignment);
     if (source_stride <= 0 || target_stride <= 0) return false;
+    const size_t max_bytes = 128u * 1024u * 1024u;
+    if (static_cast<size_t>(new_height) > max_bytes / static_cast<size_t>(target_stride)
+            || static_cast<size_t>(height) > max_bytes / static_cast<size_t>(source_stride)) return false;
     const size_t total = static_cast<size_t>(target_stride) * static_cast<size_t>(new_height);
     const size_t source_total = static_cast<size_t>(source_stride) * static_cast<size_t>(height);
-    if (total == 0 || total > 128u * 1024u * 1024u
-            || source_total == 0 || source_total > 128u * 1024u * 1024u) return false;
-    output.assign(total, 0);
+    if (total == 0 || total > max_bytes || source_total == 0 || source_total > max_bytes) return false;
+    try {
+        output.assign(total, 0);
+    } catch (...) {
+        return false;
+    }
     const auto* input = static_cast<const unsigned char*>(source);
     for (GLsizei y = 0; y < new_height; ++y) {
         const int64_t mapped_y = static_cast<int64_t>(std::floor((target_y_offset + y) / scale)) - source_y_offset;
