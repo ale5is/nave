@@ -50,6 +50,12 @@ Esta versión solo comprueba el acceso Root. No modifica governors, frecuencias,
 - No se implementa un proxy OpenGL ES ni se inyecta código en juegos. Por eso no se ofrecen opciones falsas de recompresión/descompresión de texturas, downscale real de texturas, optimización de shaders, emulación de GPU/CPU/RAM, cambio de profundidad de color ni MSAA/CSAA forzado. Esas funciones de GLTools requieren interceptar llamadas gráficas y/o modificar el controlador del sistema, y no se pueden reproducir de forma genérica con una app Android ordinaria.
 - La detección de formatos de textura OpenGL depende de extensiones que exponga el controlador de cada GPU. No se fuerza ETC/ETC2/ASTC sobre un juego ya compilado.
 
+## Diagnóstico real del controlador OpenGL ES
+- Nueva pantalla de diagnóstico que crea un contexto EGL/GLES2 temporal y consulta vendor, renderer, versión GLES/GLSL, límites de textura y unidades, lista de formatos comprimidos y extensiones relevantes (ETC1/ETC2, S3TC/DXT, PVRTC, ATC, ASTC, float y depth).
+- No modifica ajustes ni intercepta juegos. Los formatos/extensiones anunciados por el controlador no garantizan que un juego los utilice ni que una conversión sea segura.
+- El diagnóstico consulta GLES2 porque es la base común relevante para el Philips Android 5.1/Mali-450 y Android moderno. No inspecciona Vulkan.
+- Android 10+ dispone de capas GLES oficiales para interceptación, pero su carga externa requiere Root o una aplicación depurable. Android 5.1 no tiene LayerLoader: el soporte de interceptación para ese TV requiere una capa nativa alternativa específica del firmware/controlador EGL y no se activa con este diagnóstico.
+
 ## Referencias técnicas
 - Hibernator describe su método de cierre como un servicio de Accesibilidad que lee la ventana de Ajustes y pulsa el control de Forzar detención: https://play.google.com/store/apps/details?id=com.tafayor.hibernator
 - Android documenta el estado nativo de hibernación como una función del sistema Android 12+ que fuerza la detención, revoca permisos y elimina caché/artefactos; no es equivalente a un simple cierre: https://source.android.com/docs/core/perf/hiber
