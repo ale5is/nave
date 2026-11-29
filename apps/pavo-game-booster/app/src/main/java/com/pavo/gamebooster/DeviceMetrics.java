@@ -90,6 +90,70 @@ public final class DeviceMetrics {
         return max == -999 ? "Temp: N/D" : String.format(Locale.US, "Temp máx.: %.1f °C", max);
     }
 
+    private static long oldGpuBusy = -1, oldGpuTotal = -1;
+
+    public static synchronized String gpu() {
+        String kgsl = read("/sys/class/kgsl/kgsl-3d0/gpubusy");
+        if (kgsl != null) {
+            try {
+                String[] values = kgsl.trim().split("\\s+");
+                long busy = Long.parseLong(values[0]);
+                long total = Long.parseLong(values[1]);
+                String load = "GPU: calculando";
+                if (oldGpuBusy >= 0 && total > oldGpuTotal) {
+                    long db = busy - oldGpuBusy, dt = total - oldGpuTotal;
+                    if (dt > 0) load = "GPU: " + Math.max(0, Math.min(100, Math.round(100f * db / dt))) + "%";
+                }
+                oldGpuBusy = busy;
+                oldGpuTotal = total;
+                String freq = gpuFrequency();
+                return load + (freq == null ? "" : " · " + freq);
+            } catch (Exception ignored) {}
+        }
+
+        String[] utilizationPaths = {
+            "/sys/class/misc/mali0/device/utilization",
+            "/sys/devices/platform/mali.0/utilization",
+            "/sys/kernel/mali/mali0/utilization"
+        };
+        for (String path : utilizationPaths) {
+            String value = read(path);
+            if (value != null) {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d{1,3})").matcher(value);
+                if (m.find()) {
+                    try {
+                        int percent = Math.max(0, Math.min(100, Integer.parseInt(m.group(1))));
+                        String freq = gpuFrequency();
+                        return "GPU: " + percent + "%" + (freq == null ? "" : " · " + freq);
+                    } catch (Exception ignored) {}
+                }
+            }
+        }
+
+        String freq = gpuFrequency();
+        return freq == null ? "GPU: N/D (kernel sin sensor legible)" : "GPU: carga N/D · " + freq;
+    }
+
+    private static String gpuFrequency() {
+        String[] paths = {
+            "/sys/class/kgsl/kgsl-3d0/devfreq/cur_freq",
+            "/sys/class/devfreq/gpufreq/cur_freq",
+            "/sys/class/devfreq/gpu/cur_freq",
+            "/sys/class/devfreq/mali/cur_freq",
+            "/sys/devices/platform/13000000.mali/devfreq/cur_freq"
+        };
+        for (String path : paths) {
+            String value = read(path);
+            if (value == null) continue;
+            try {
+                long raw = Long.parseLong(value.trim());
+                double mhz = raw > 100000 ? raw / 1000000.0 : raw / 1000.0;
+                if (mhz > 0 && mhz < 5000) return String.format(Locale.US, "GPU %.0f MHz", mhz);
+            } catch (Exception ignored) {}
+        }
+        return null;
+    }
+
     private static String read(String path) {
         try (BufferedReader r = new BufferedReader(new FileReader(path))) { return r.readLine(); }
         catch (Exception e) { return null; }
