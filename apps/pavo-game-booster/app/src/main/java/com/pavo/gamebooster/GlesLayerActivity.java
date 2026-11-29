@@ -130,7 +130,7 @@ public class GlesLayerActivity extends Activity {
         final String scale = textureScale.getSelectedItemPosition() == 1 ? "0.75"
                 : (textureScale.getSelectedItemPosition() == 2 ? "0.50" : "1.00");
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        String active = prefs.getString("active_package", "");
+        String active = prefs.getString("active_package", prefs.getString("pending_package", ""));
         if (prefs.getBoolean("backup_valid", false) && !target.equals(active)) {
             status.setText("Ya hay una capa configurada para " + active + ". Desactívala y restaura sus ajustes antes de cambiar de juego; así no se mezclan configuraciones globales.");
             return;
@@ -189,6 +189,7 @@ public class GlesLayerActivity extends Activity {
                     }
                     backup.putString("old_texture_scale", oldScale.trim());
                     backup.putBoolean("backup_valid", true);
+                    backup.putString("pending_package", target);
                     if (!backup.commit()) {
                         RootShell.run("rm -f " + quote(destination), 5000);
                         showResult("No se pudo guardar el respaldo en el almacenamiento de Pavo. No se modificó la configuración.");
@@ -210,7 +211,7 @@ public class GlesLayerActivity extends Activity {
                 if (result == null) {
                     boolean restored = restoreSystemSettings(prefs);
                     if (restored) {
-                        prefs.edit().remove("active_package").remove("active_scale").apply();
+                        prefs.edit().clear().commit();
                         RootShell.run("rm -f " + quote(destination), 5000);
                     }
                     showResult(restored
@@ -218,7 +219,7 @@ public class GlesLayerActivity extends Activity {
                             : "Falló la activación y la reversión automática no pudo completarse. El respaldo permanece guardado: pulsa DESACTIVAR Y RESTAURAR AJUSTES para reintentar.");
                     return;
                 }
-                if (!prefs.edit().putString("active_package", target).putString("active_scale", scale).commit()) {
+                if (!prefs.edit().putString("active_package", target).putString("active_scale", scale).remove("pending_package").commit()) {
                     boolean restored = restoreSystemSettings(prefs);
                     showResult(restored
                             ? "No se pudo guardar el estado de la instalación. Se revirtieron los ajustes."
@@ -247,8 +248,12 @@ public class GlesLayerActivity extends Activity {
         String oldScale = prefs.getString("old_texture_scale", "");
         command.append(" && setprop debug.pavo.gles.texture_scale ")
                 .append(oldScale == null || oldScale.trim().isEmpty() ? "1.0" : quote(oldScale.trim()));
-        command.append(" && test \"$(settings get global enable_gpu_debug_layers)\" = ")
-                .append(quote(normalizeNull(prefs.getString("old_enable_gpu_debug_layers", "null"))));
+        for (String key : KEYS) {
+            command.append(" && test \"$(settings get global ").append(key).append(")\" = ")
+                    .append(quote(normalizeNull(prefs.getString("old_" + key, "null"))));
+        }
+        command.append(" && test \"$(getprop debug.pavo.gles.texture_scale)\" = ")
+                .append(quote(oldScale == null || oldScale.trim().isEmpty() ? "1.0" : oldScale.trim()));
         return RootShell.run(command.toString(), 12000) != null;
     }
 
