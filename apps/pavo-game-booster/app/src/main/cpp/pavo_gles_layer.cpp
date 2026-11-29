@@ -216,14 +216,14 @@ EglFuncPointer layer_get_proc_address(const char* name, EglFuncPointer next) {
 }
 }
 
-extern "C" __attribute__((visibility("default"))) EGLAPI void
+extern "C" __attribute__((visibility("default"))) EGLAPI void EGLAPIENTRY
 AndroidGLESLayer_Initialize(void* layer_id, PfnGetNextLayerProcAddress get_next_layer_proc_address) {
     (void)layer_id;
     (void)get_next_layer_proc_address;
     __android_log_print(ANDROID_LOG_INFO, "PavoGLES", "Pavo GLES texture layer initialized");
 }
 
-extern "C" __attribute__((visibility("default"))) EGLAPI void*
+extern "C" __attribute__((visibility("default"))) EGLAPI void* EGLAPIENTRY
 AndroidGLESLayer_GetProcAddress(const char* func_name, EglFuncPointer next) {
     return reinterpret_cast<void*>(layer_get_proc_address(func_name, next));
 }
