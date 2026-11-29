@@ -17,6 +17,13 @@ public class DisplayTuningActivity extends Activity {
     private EditText width, height, density;
     private TextView info;
     private android.content.SharedPreferences prefs;
+    private final android.os.Handler safetyHandler = new android.os.Handler();
+    private final Runnable rollbackTask = () -> {
+        if (prefs.getBoolean("saved", false)) {
+            info.setText("Tiempo agotado: restaurando automáticamente la pantalla…");
+            restore();
+        }
+    };
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -47,6 +54,7 @@ public class DisplayTuningActivity extends Activity {
         addButton(root,"SOLO DENSIDAD",v -> applyDensity());
         addButton(root,"RESTAURAR VALORES GUARDADOS",v -> restore());
         addButton(root,"RESTABLECER VALORES FÍSICOS",v -> resetPhysical());
+        addButton(root,"CONFIRMAR CAMBIO DE PANTALLA",v -> confirmChange());
 
         TextView note = new TextView(this);
         note.setText("\nRequiere Root en esta versión. La pantalla puede quedar temporalmente ilegible con valores extremos. Se guarda el estado anterior antes del primer cambio.");
@@ -157,12 +165,28 @@ public class DisplayTuningActivity extends Activity {
                 if (result == null) {
                     info.setText("No se pudo aplicar. Se conservó el respaldo anterior.");
                 } else {
-                    if (clearBackupOnSuccess) prefs.edit().clear().apply();
-                    info.setText("Comando aplicado. Revisa la pantalla; si no se adapta, restaura los valores.");
+                    if (clearBackupOnSuccess) {
+                        safetyHandler.removeCallbacks(rollbackTask);
+                        prefs.edit().clear().apply();
+                    } else {
+                        safetyHandler.removeCallbacks(rollbackTask);
+                        safetyHandler.postDelayed(rollbackTask, 20000);
+                    }
+                    info.setText(clearBackupOnSuccess ? "Restauración aplicada." : "Cambio aplicado. Tienes 20 segundos para confirmarlo; si no, se restaurará automáticamente.");
                 }
                 showCurrent();
             });
         },"PavoDisplayCommand").start();
+    }
+
+    private void confirmChange() {
+        safetyHandler.removeCallbacks(rollbackTask);
+        info.setText("Cambio confirmado. El respaldo original se conserva para restaurarlo manualmente.");
+    }
+
+    @Override protected void onDestroy() {
+        safetyHandler.removeCallbacks(rollbackTask);
+        super.onDestroy();
     }
 
     private void showCurrent() {
