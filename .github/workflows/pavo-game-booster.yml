@@ -34,6 +34,12 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Configure Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install NDK and CMake
+        run: sdkmanager --install "ndk;27.2.12479018" "cmake;3.22.1"
+
       - name: Configure Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -47,6 +53,8 @@ jobs:
         run: |
           test -s apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk
           file apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk
+          unzip -l apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk | grep 'lib/armeabi-v7a/libGLES_pavo.so'
+          unzip -l apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/libGLES_pavo.so'
           sha256sum apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload APK artifact
