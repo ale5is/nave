@@ -364,7 +364,7 @@ extern "C" __attribute__((visibility("default"))) EGLAPI void EGLAPIENTRY
 AndroidGLESLayer_Initialize(void* layer_id, PfnGetNextLayerProcAddress get_next_layer_proc_address) {
     (void)layer_id;
     (void)get_next_layer_proc_address;
-    __android_log_print(ANDROID_LOG_INFO, "PavoGLES", "Pavo GLES texture layer initialized");
+    __android_log_print(ANDROID_LOG_INFO, "PavoGLES", "Pavo GLES texture layer initialized; texture_scale=%.2f", configured_scale());
 }
 
 extern "C" __attribute__((visibility("default"))) EGLAPI void* EGLAPIENTRY
