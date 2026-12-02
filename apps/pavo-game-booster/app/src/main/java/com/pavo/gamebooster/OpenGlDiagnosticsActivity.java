@@ -200,6 +200,9 @@ public class OpenGlDiagnosticsActivity extends Activity {
             appendExtension(out, extensions, "GL_EXT_sRGB_write_control", "Control de escritura sRGB");
             appendExtension(out, extensions, "GL_EXT_texture_sRGB_decode", "Control de decodificación sRGB");
             appendExtension(out, extensions, "GL_EXT_multisampled_render_to_texture", "MSAA render-to-texture");
+            if (( " " + extensions + " ").contains(" GL_EXT_multisampled_render_to_texture ")) {
+                out.append("  GL_MAX_SAMPLES_EXT: ").append(query(0x8D57)).append("\n");
+            }
             appendExtension(out, extensions, "GL_APPLE_framebuffer_multisample", "Framebuffer multisample Apple");
             appendExtension(out, extensions, "GL_NV_framebuffer_multisample", "Framebuffer multisample NVIDIA");
             appendExtension(out, extensions, "GL_OES_vertex_array_object", "Vertex Array Objects");
