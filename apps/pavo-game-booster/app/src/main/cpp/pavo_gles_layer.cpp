@@ -52,7 +52,7 @@ float configured_scale() {
         }
         int expected = -1;
         cached_milli.compare_exchange_strong(expected, parsed_milli,
-                std::memory_order_release, std::memory_order_acquire);
+                std::memory_order_acq_rel, std::memory_order_acquire);
         value_milli = cached_milli.load(std::memory_order_acquire);
     }
     return static_cast<float>(value_milli) / 1000.0f;
