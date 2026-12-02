@@ -115,6 +115,7 @@ public class OpenGlDiagnosticsActivity extends Activity {
             boolean es3Config = egl.eglChooseConfig(display, configAttributes, configs, 1, configCount)
                     && configCount[0] > 0;
             if (!es3Config) {
+                egl.eglGetError();
                 configAttributes[3] = 4; // EGL_OPENGL_ES2_BIT
                 if (!egl.eglChooseConfig(display, configAttributes, configs, 1, configCount)
                         || configCount[0] == 0) {
