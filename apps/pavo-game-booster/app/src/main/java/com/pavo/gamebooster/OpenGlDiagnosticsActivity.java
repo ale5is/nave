@@ -218,6 +218,23 @@ public class OpenGlDiagnosticsActivity extends Activity {
             appendExtension(out, extensions, "GL_OES_depth_texture", "Texturas depth");
             appendExtension(out, extensions, "GL_OES_packed_depth_stencil", "Depth/stencil empaquetado");
 
+            boolean mapBuffer = hasExtension(extensions, "GL_OES_mapbuffer")
+                    || hasExtension(extensions, "GL_EXT_map_buffer_range");
+            boolean halfFloat = hasExtension(extensions, "GL_OES_texture_half_float");
+            boolean halfFloatRender = hasExtension(extensions, "GL_EXT_color_buffer_half_float")
+                    || hasExtension(extensions, "GL_EXT_color_buffer_float");
+            boolean srgbDecode = hasExtension(extensions, "GL_EXT_texture_sRGB_decode");
+            boolean msaaRender = hasExtension(extensions, "GL_EXT_multisampled_render_to_texture")
+                    || hasExtension(extensions, "GL_APPLE_framebuffer_multisample")
+                    || hasExtension(extensions, "GL_NV_framebuffer_multisample");
+            out.append("\nOPCIONES TIPO GLTOOLS · COMPATIBILIDAD (SOLO LECTURA)\n");
+            out.append("MapBuffer: ").append(mapBuffer ? "extensión nativa anunciada" : "no anunciado; no se emula").append("\n");
+            out.append("Half-float: ").append(halfFloat ? "texturas admitidas" : "no anunciado")
+                    .append(halfFloatRender ? " · render target también anunciado" : " · render target no confirmado").append("\n");
+            out.append("Decodificación sRGB configurable: ").append(srgbDecode ? "anunciada" : "no anunciada").append("\n");
+            out.append("MSAA framebuffer: ").append(msaaRender ? "extensión anunciada" : "no anunciado; no se fuerza").append("\n");
+            out.append("Anisotropía: ").append(anisotropy ? "admitida" : "no anunciada").append("\n");
+
             out.append("\nPERFIL DE COMPATIBILIDAD DEL CONTROLADOR\n");
             out.append(gpuProfile(vendor, renderer, versionString)).append("\n");
             out.append("El proceso de diagnóstico creó un contexto GLES2 independiente; no demuestra qué API utiliza un juego concreto ni qué formatos carga en ejecución.\n");
@@ -332,6 +349,10 @@ public class OpenGlDiagnosticsActivity extends Activity {
         int[] value = new int[1];
         GLES20.glGetIntegerv(name, value, 0);
         return value[0];
+    }
+
+    private static boolean hasExtension(String extensions, String name) {
+        return (" " + extensions + " ").contains(" " + name + " ");
     }
 
     private static void appendExtension(StringBuilder out, String extensions, String name, String label) {
