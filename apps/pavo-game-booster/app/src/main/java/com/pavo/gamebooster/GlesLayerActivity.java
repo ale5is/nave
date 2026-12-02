@@ -47,7 +47,7 @@ public class GlesLayerActivity extends Activity {
         root.addView(title);
 
         TextView info = new TextView(this);
-        info.setText("Capa experimental para Android 10/API 29+. Requiere Root y que Android autorice capas externas para el juego: que sea depurable, incluya el opt-in del manifiesto o se ejecute en userdebug/eng. Root por sí solo no habilita juegos comerciales en una ROM user. La escala 75%/50% solo procesa llamadas glTexImage2D/glTexSubImage2D RGB/RGBA sin comprimir en GLES 2.0; no cubre todos los caminos de carga de texturas y puede causar incompatibilidades o pérdida de calidad. Reinicia el juego por completo después de cambiarla. Solo puede haber un juego configurado porque los ajustes del cargador son globales.");
+        info.setText("Capa experimental para Android 10/API 29+. Requiere Root y que Android autorice capas externas para el juego: que sea depurable, incluya el opt-in del manifiesto o se ejecute en userdebug/eng. Root por sí solo no habilita juegos comerciales en una ROM user. La escala 75%/50% solo procesa llamadas glTexImage2D/glTexSubImage2D RGB/RGBA sin comprimir en GLES 2.0; no cubre todos los caminos de carga de texturas y puede causar incompatibilidades o pérdida de calidad. Cierra por completo el juego anterior antes de cambiar el perfil y reinicia el nuevo después de activarlo. Los perfiles se guardan por aplicación, pero solo puede haber un juego activo a la vez porque los ajustes del cargador son globales.");
         info.setTextColor(0xFFEAF2FF);
         info.setPadding(0, 12, 0, 12);
         root.addView(info);
@@ -355,7 +355,7 @@ public class GlesLayerActivity extends Activity {
                     return;
                 }
                 prefs.edit().clear().commit();
-                showResult("Ajustes anteriores restaurados y biblioteca global antigua retirada. Reinicia el juego para descartar cualquier capa ya cargada en memoria.");
+                showResult("Ajustes globales anteriores restaurados y verificados. Reinicia el juego para descartar cualquier capa ya cargada en memoria.");
             } finally {
                 busy = false;
             }
