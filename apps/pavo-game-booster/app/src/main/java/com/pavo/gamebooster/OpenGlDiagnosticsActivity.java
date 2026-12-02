@@ -104,7 +104,7 @@ public class OpenGlDiagnosticsActivity extends Activity {
 
             int[] configAttributes = {
                     EGL10.EGL_SURFACE_TYPE, EGL10.EGL_PBUFFER_BIT,
-                    EGL10.EGL_RENDERABLE_TYPE, 4,
+                    EGL10.EGL_RENDERABLE_TYPE, 0x0040,
                     EGL10.EGL_RED_SIZE, 8,
                     EGL10.EGL_GREEN_SIZE, 8,
                     EGL10.EGL_BLUE_SIZE, 8,
@@ -112,24 +112,40 @@ public class OpenGlDiagnosticsActivity extends Activity {
             };
             EGLConfig[] configs = new EGLConfig[1];
             int[] configCount = new int[1];
-            if (!egl.eglChooseConfig(display, configAttributes, configs, 1, configCount) || configCount[0] == 0) {
-                throw new IllegalStateException("No se encontró una configuración EGL para GLES2.");
+            boolean es3Config = egl.eglChooseConfig(display, configAttributes, configs, 1, configCount)
+                    && configCount[0] > 0;
+            if (!es3Config) {
+                configAttributes[3] = 4; // EGL_OPENGL_ES2_BIT
+                if (!egl.eglChooseConfig(display, configAttributes, configs, 1, configCount)
+                        || configCount[0] == 0) {
+                    throw new IllegalStateException("No se encontró una configuración EGL para GLES2.");
+                }
             }
 
             int[] surfaceAttributes = {EGL10.EGL_WIDTH, 1, EGL10.EGL_HEIGHT, 1, EGL10.EGL_NONE};
             surface = egl.eglCreatePbufferSurface(display, configs[0], surfaceAttributes);
             if (surface == EGL10.EGL_NO_SURFACE) throw new IllegalStateException("No se pudo crear EGL pbuffer: 0x" + Integer.toHexString(egl.eglGetError()));
 
-            int[] contextAttributes = {0x3098, 3, EGL10.EGL_NONE};
+            int[] contextAttributes = {0x3098, es3Config ? 3 : 2, EGL10.EGL_NONE};
             context = egl.eglCreateContext(display, configs[0], EGL10.EGL_NO_CONTEXT, contextAttributes);
-            if (context == EGL10.EGL_NO_CONTEXT) {
+            if (context == EGL10.EGL_NO_CONTEXT && es3Config) {
                 // GLES3 is optional. Retry with the GLES2 context required by Android.
                 egl.eglGetError();
                 requestedGlesVersion = 2;
                 contextAttributes[1] = 2;
+                configAttributes[3] = 4;
+                if (!egl.eglChooseConfig(display, configAttributes, configs, 1, configCount)
+                        || configCount[0] == 0) {
+                    throw new IllegalStateException("No se encontró una configuración EGL para GLES2.");
+                }
+                egl.eglDestroySurface(display, surface);
+                surface = egl.eglCreatePbufferSurface(display, configs[0], surfaceAttributes);
+                if (surface == EGL10.EGL_NO_SURFACE) {
+                    throw new IllegalStateException("No se pudo crear EGL pbuffer GLES2: 0x" + Integer.toHexString(egl.eglGetError()));
+                }
                 context = egl.eglCreateContext(display, configs[0], EGL10.EGL_NO_CONTEXT, contextAttributes);
-            } else {
-                requestedGlesVersion = 3;
+            } else if (context != EGL10.EGL_NO_CONTEXT) {
+                requestedGlesVersion = es3Config ? 3 : 2;
             }
             if (context == EGL10.EGL_NO_CONTEXT) throw new IllegalStateException("No se pudo crear contexto GLES2/GLES3: 0x" + Integer.toHexString(egl.eglGetError()));
             if (!egl.eglMakeCurrent(display, surface, surface, context)) {
