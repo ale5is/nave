@@ -219,7 +219,8 @@ public class GlesLayerActivity extends Activity {
                         return;
                     }
                     if (!prefs.edit().putString("pending_package", target).commit()) {
-                        showResult("Se restauró el juego anterior, pero no se pudo registrar el cambio. El respaldo permanece guardado.");
+                        prefs.edit().clear().commit();
+                        showResult("Se restauró el juego anterior, pero no se pudo registrar el cambio. Los ajustes globales quedaron restaurados y se limpió el estado local.");
                         return;
                     }
                 }
@@ -330,27 +331,7 @@ public class GlesLayerActivity extends Activity {
                     showResult("No hay una configuración anterior guardada para restaurar.");
                     return;
                 }
-                StringBuilder command = new StringBuilder();
-                for (String key : KEYS) {
-                    String old = prefs.getString("old_" + key, "null");
-                    if (command.length() > 0) command.append(" && ");
-                    if (old == null || old.trim().isEmpty() || "null".equals(old.trim())) {
-                        command.append("settings delete global ").append(key);
-                    } else {
-                        command.append("settings put global ").append(key).append(" ").append(quote(old.trim()));
-                    }
-                }
-                String oldScale = prefs.getString("old_texture_scale", "");
-                command.append(" && setprop debug.pavo.gles.texture_scale ")
-                        .append(quote(oldScale == null ? "" : oldScale.trim()));
-                for (String key : KEYS) {
-                    command.append(" && test \"$(settings get global ").append(key).append(")\" = ")
-                            .append(quote(normalizeNull(prefs.getString("old_" + key, "null"))));
-                }
-                command.append(" && test \"$(getprop debug.pavo.gles.texture_scale)\" = ")
-                        .append(quote(oldScale == null ? "" : oldScale.trim()));
-                String result = RootShell.run(command.toString(), 15000);
-                if (result == null) {
+                if (!restoreSystemSettings(prefs)) {
                     showResult("No se pudo confirmar la restauración. El respaldo se conserva para reintentar.");
                     return;
                 }
@@ -413,10 +394,12 @@ public class GlesLayerActivity extends Activity {
     private void showStatus() {
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         String active = prefs.getString("active_package", "");
+        String pending = prefs.getString("pending_package", "");
+        String target = pending.isEmpty() ? active : pending;
         status.setText("Biblioteca nativa empaquetada para ARMv7 y ARM64; paquete de búsqueda: " + getPackageName()
                 + "\nAndroid actual: API " + Build.VERSION.SDK_INT
                 + "\nEstado guardado: " + (prefs.getBoolean("backup_valid", false)
-                ? "configuración pendiente de restaurar · " + (active.isEmpty() ? "paquete no confirmado" : active)
+                ? "configuración pendiente de restaurar · " + (target.isEmpty() ? "paquete no confirmado" : target)
                 : "sin cambios globales activos")
                 + "\nLa confirmación de ajustes no equivale a confirmar la carga real dentro del juego.");
     }
