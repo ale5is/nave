@@ -67,7 +67,7 @@ public class GlesLayerActivity extends Activity {
         root.addView(scaleLabel);
 
         textureScale = new Spinner(this);
-        String[] scales = {"100% · sin cambios", "75% · reducir texturas", "50% · reducir texturas"};
+        String[] scales = {"100% · sin cambios", "75% · reducir texturas", "50% · reducir texturas", "25% · reducción extrema"};
         textureScale.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, scales));
         root.addView(textureScale);
 
@@ -149,7 +149,7 @@ public class GlesLayerActivity extends Activity {
         if (target == null) return;
         String saved = getSharedPreferences(PROFILE_PREFS, MODE_PRIVATE)
                 .getString(profileKey(target), "1.00");
-        int index = "0.75".equals(saved) ? 1 : ("0.50".equals(saved) ? 2 : 0);
+        int index = "0.75".equals(saved) ? 1 : ("0.50".equals(saved) ? 2 : ("0.25".equals(saved) ? 3 : 0));
         if (textureScale.getSelectedItemPosition() != index) textureScale.setSelection(index);
     }
 
@@ -160,7 +160,8 @@ public class GlesLayerActivity extends Activity {
             return;
         }
         String scale = textureScale.getSelectedItemPosition() == 1 ? "0.75"
-                : (textureScale.getSelectedItemPosition() == 2 ? "0.50" : "1.00");
+                : (textureScale.getSelectedItemPosition() == 2 ? "0.50"
+                : (textureScale.getSelectedItemPosition() == 3 ? "0.25" : "1.00"));
         boolean saved = getSharedPreferences(PROFILE_PREFS, MODE_PRIVATE).edit()
                 .putString(profileKey(target), scale).commit();
         status.setText(saved
@@ -180,7 +181,8 @@ public class GlesLayerActivity extends Activity {
             return;
         }
         final String scale = textureScale.getSelectedItemPosition() == 1 ? "0.75"
-                : (textureScale.getSelectedItemPosition() == 2 ? "0.50" : "1.00");
+                : (textureScale.getSelectedItemPosition() == 2 ? "0.50"
+                : (textureScale.getSelectedItemPosition() == 3 ? "0.25" : "1.00"));
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         String active = prefs.getString("active_package", prefs.getString("pending_package", ""));
         final boolean switchingTarget = prefs.getBoolean("backup_valid", false) && !target.equals(active);
