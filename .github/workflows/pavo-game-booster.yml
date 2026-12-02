@@ -1,15 +1,8 @@
 name: Pavo Game Booster Android CI
 
+# Automatic builds are paused during implementation. Re-enable push after the
+# source audit is complete to run one final build.
 on:
-  push:
-    branches: [ pavo-game-booster ]
-    paths:
-      - 'apps/pavo-game-booster/**'
-      - '.github/workflows/pavo-game-booster.yml'
-  pull_request:
-    paths:
-      - 'apps/pavo-game-booster/**'
-      - '.github/workflows/pavo-game-booster.yml'
   workflow_dispatch:
 
 permissions:
