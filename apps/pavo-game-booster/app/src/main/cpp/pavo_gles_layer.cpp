@@ -46,7 +46,7 @@ float configured_scale() {
             char* end = nullptr;
             const float parsed = std::strtof(value, &end);
             if (end != value && *end == '\0' && std::isfinite(parsed)
-                    && parsed >= 0.5f && parsed <= 1.0f) {
+                    && parsed >= 0.25f && parsed <= 1.0f) {
                 parsed_milli = static_cast<int>(std::lround(parsed * 1000.0f));
             }
         }
