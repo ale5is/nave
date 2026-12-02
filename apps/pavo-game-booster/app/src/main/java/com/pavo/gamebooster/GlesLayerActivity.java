@@ -45,7 +45,7 @@ public class GlesLayerActivity extends Activity {
         root.addView(title);
 
         TextView info = new TextView(this);
-        info.setText("Capa experimental para Android 10/API 29+. Requiere Root y autorización del cargador del sistema. Pavo se instala con bibliotecas ARMv7 y ARM64 para que el cargador seleccione la arquitectura del proceso objetivo. La escala 75%/50% solo procesa texturas RGB/RGBA sin comprimir en GLES 2.0; usa 100% para mantenerlas intactas. Solo puede haber un juego configurado porque los ajustes del cargador son globales.");
+        info.setText("Capa experimental para Android 10/API 29+. Requiere Root y que Android autorice capas externas para el juego: que sea depurable, incluya el opt-in del manifiesto o se ejecute en userdebug/eng. Root por sí solo no habilita juegos comerciales en una ROM user. La escala 75%/50% solo procesa llamadas glTexImage2D/glTexSubImage2D RGB/RGBA sin comprimir en GLES 2.0; no cubre todos los caminos de carga de texturas y puede causar incompatibilidades o pérdida de calidad. Reinicia el juego por completo después de cambiarla. Solo puede haber un juego configurado porque los ajustes del cargador son globales.");
         info.setTextColor(0xFFEAF2FF);
         info.setPadding(0, 12, 0, 12);
         root.addView(info);
@@ -70,7 +70,7 @@ public class GlesLayerActivity extends Activity {
         root.addView(textureScale);
 
         Button enable = new Button(this);
-        enable.setText("INSTALAR Y ACTIVAR PARA ESTE JUEGO");
+        enable.setText("CONFIGURAR CAPA PARA ESTE JUEGO");
         enable.setOnClickListener(v -> enableLayer());
         root.addView(enable);
 
@@ -174,11 +174,6 @@ public class GlesLayerActivity extends Activity {
                     showResult("El APK instalado no contiene las dos bibliotecas GLES ARM. Reinstala el APK universal generado por GitHub Actions.");
                     return;
                 }
-                if (RootShell.run("rm -f /data/local/debug/gles/libGLES_pavo.so", 5000) == null) {
-                    showResult("No se pudo retirar una posible biblioteca antigua de ruta global. Se cancela para evitar que el cargador priorice una versión o arquitectura obsoleta.");
-                    return;
-                }
-
                 if (!prefs.getBoolean("backup_valid", false)) {
                     SharedPreferences.Editor backup = prefs.edit();
                     for (String key : KEYS) {
@@ -255,13 +250,13 @@ public class GlesLayerActivity extends Activity {
         }
         String oldScale = prefs.getString("old_texture_scale", "");
         command.append(" && setprop debug.pavo.gles.texture_scale ")
-                .append(oldScale == null || oldScale.trim().isEmpty() ? "1.0" : quote(oldScale.trim()));
+                .append(quote(oldScale == null ? "" : oldScale.trim()));
         for (String key : KEYS) {
             command.append(" && test \"$(settings get global ").append(key).append(")\" = ")
                     .append(quote(normalizeNull(prefs.getString("old_" + key, "null"))));
         }
         command.append(" && test \"$(getprop debug.pavo.gles.texture_scale)\" = ")
-                .append(quote(oldScale == null || oldScale.trim().isEmpty() ? "1.0" : oldScale.trim()));
+                .append(quote(oldScale == null ? "" : oldScale.trim()));
         return RootShell.run(command.toString(), 12000) != null;
     }
 
@@ -296,14 +291,13 @@ public class GlesLayerActivity extends Activity {
                 }
                 String oldScale = prefs.getString("old_texture_scale", "");
                 command.append(" && setprop debug.pavo.gles.texture_scale ")
-                        .append(oldScale == null || oldScale.trim().isEmpty() ? "1.0" : quote(oldScale.trim()));
+                        .append(quote(oldScale == null ? "" : oldScale.trim()));
                 for (String key : KEYS) {
                     command.append(" && test \"$(settings get global ").append(key).append(")\" = ")
                             .append(quote(normalizeNull(prefs.getString("old_" + key, "null"))));
                 }
                 command.append(" && test \"$(getprop debug.pavo.gles.texture_scale)\" = ")
-                        .append(quote(oldScale == null || oldScale.trim().isEmpty() ? "1.0" : oldScale.trim()));
-                command.append(" && rm -f /data/local/debug/gles/libGLES_pavo.so");
+                        .append(quote(oldScale == null ? "" : oldScale.trim()));
                 String result = RootShell.run(command.toString(), 15000);
                 if (result == null) {
                     showResult("No se pudo confirmar la restauración. El respaldo se conserva para reintentar.");
