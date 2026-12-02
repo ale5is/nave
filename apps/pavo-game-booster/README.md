@@ -47,9 +47,9 @@ Root se solicita solo para operaciones privilegiadas. La versión actual puede g
 ## OpenGL ES y GLTools
 - La pantalla de diagnóstico crea un contexto EGL/GLES2 temporal y consulta vendor, renderer, versión, extensiones, límites y formatos comprimidos anunciados por el controlador. Es el contexto de Pavo, no el del juego.
 - La biblioteca libGLES_pavo.so se compila para ARMv7 y ARM64 y exporta AndroidGLESLayer_Initialize y AndroidGLESLayer_GetProcAddress.
-- Intercepta metadatos de llamadas de texturas GLES2 y registra capacidades del contexto del juego si el LayerLoader la carga. La reducción opcional solo trata RGB/RGBA sin comprimir y es experimental.
+- Intercepta glTexImage2D/glTexSubImage2D y registra capacidades del contexto del juego si el LayerLoader la carga. La reducción opcional solo trata RGB/RGBA sin comprimir en GLES 2.0; no cubre todos los caminos de carga (por ejemplo, copias desde framebuffer o almacenamiento de texturas por extensiones) y es experimental. Puede degradar calidad o causar incompatibilidades; se debe poder desactivar y restaurar.
 - ETC/DXT/PVRTC/ASTC se reenvían sin cambios; no se decodifican ni recomprimen. No hay reescritura de shaders, spoofing, MSAA/CSAA ni Vulkan.
-- El LayerLoader oficial requiere Android 10/API 29+. Philips Android 5.1/API 22 no lo incluye; el instalador bloquea la activación allí. Para el televisor se necesitaría un mecanismo EGL específico del firmware/controlador.
+- El LayerLoader oficial requiere Android 10/API 29+. Para juegos de terceros en una ROM user, Root por sí solo no autoriza la carga: el juego debe ser depurable, incluir com.android.graphics.injectLayers.enable=true (target API 30+) o ejecutarse en userdebug/eng. Philips Android 5.1/API 22 no lo incluye; el instalador bloquea la activación allí. Para el televisor se necesitaría un mecanismo EGL específico del firmware/controlador.
 - Root por sí solo no habilita capas en una ROM Android de producción user para juegos no depurables.
 
 ## Límites y validación
