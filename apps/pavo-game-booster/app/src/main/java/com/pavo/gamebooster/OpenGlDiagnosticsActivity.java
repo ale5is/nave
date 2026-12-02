@@ -87,6 +87,7 @@ public class OpenGlDiagnosticsActivity extends Activity {
         EGLSurface surface = null;
         EGLContext context = null;
         boolean initialized = false;
+        int requestedGlesVersion = 2;
         StringBuilder out = new StringBuilder();
         out.append("PAVO GAME BOOSTER · OPENGL ES\n");
         out.append("Android API: ").append(Build.VERSION.SDK_INT).append("\n");
@@ -119,9 +120,18 @@ public class OpenGlDiagnosticsActivity extends Activity {
             surface = egl.eglCreatePbufferSurface(display, configs[0], surfaceAttributes);
             if (surface == EGL10.EGL_NO_SURFACE) throw new IllegalStateException("No se pudo crear EGL pbuffer: 0x" + Integer.toHexString(egl.eglGetError()));
 
-            int[] contextAttributes = {0x3098, 2, EGL10.EGL_NONE};
+            int[] contextAttributes = {0x3098, 3, EGL10.EGL_NONE};
             context = egl.eglCreateContext(display, configs[0], EGL10.EGL_NO_CONTEXT, contextAttributes);
-            if (context == EGL10.EGL_NO_CONTEXT) throw new IllegalStateException("No se pudo crear contexto GLES2: 0x" + Integer.toHexString(egl.eglGetError()));
+            if (context == EGL10.EGL_NO_CONTEXT) {
+                // GLES3 is optional. Retry with the GLES2 context required by Android.
+                egl.eglGetError();
+                requestedGlesVersion = 2;
+                contextAttributes[1] = 2;
+                context = egl.eglCreateContext(display, configs[0], EGL10.EGL_NO_CONTEXT, contextAttributes);
+            } else {
+                requestedGlesVersion = 3;
+            }
+            if (context == EGL10.EGL_NO_CONTEXT) throw new IllegalStateException("No se pudo crear contexto GLES2/GLES3: 0x" + Integer.toHexString(egl.eglGetError()));
             if (!egl.eglMakeCurrent(display, surface, surface, context)) {
                 throw new IllegalStateException("eglMakeCurrent falló: 0x" + Integer.toHexString(egl.eglGetError()));
             }
@@ -138,6 +148,7 @@ public class OpenGlDiagnosticsActivity extends Activity {
             out.append("EGL_CLIENT_APIS: ").append(safeString(egl.eglQueryString(display, 0x308D))).append("\n");
             out.append("EGL_EXTENSIONS: ").append(safeString(egl.eglQueryString(display, EGL10.EGL_EXTENSIONS))).append("\n");
             out.append("EGL_INITIALIZED_VERSION: ").append(version[0]).append('.').append(version[1]).append("\n");
+            out.append("CONTEXTO GLES SOLICITADO: ").append(requestedGlesVersion).append("\n");
             out.append("GL_VENDOR: ").append(vendor).append("\n");
             out.append("GL_RENDERER: ").append(renderer).append("\n");
             out.append("GL_VERSION: ").append(versionString).append("\n");
