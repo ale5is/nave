@@ -35,11 +35,27 @@ T next_function(const char* name) {
 }
 
 float configured_scale() {
-    char value[PROP_VALUE_MAX] = {};
-    if (__system_property_get("debug.pavo.gles.texture_scale", value) <= 0) return 1.0f;
-    const float scale = std::strtof(value, nullptr);
-    if (!std::isfinite(scale) || scale < 0.5f || scale > 1.0f) return 1.0f;
-    return scale;
+    // The property is set before the target game starts. Cache it once so
+    // texture uploads do not perform a system-property lookup on every call.
+    static std::atomic<int> cached_milli{-1};
+    int value_milli = cached_milli.load(std::memory_order_acquire);
+    if (value_milli < 0) {
+        char value[PROP_VALUE_MAX] = {};
+        int parsed_milli = 1000;
+        if (__system_property_get("debug.pavo.gles.texture_scale", value) > 0) {
+            char* end = nullptr;
+            const float parsed = std::strtof(value, &end);
+            if (end != value && *end == '\\0' && std::isfinite(parsed)
+                    && parsed >= 0.5f && parsed <= 1.0f) {
+                parsed_milli = static_cast<int>(std::lround(parsed * 1000.0f));
+            }
+        }
+        int expected = -1;
+        cached_milli.compare_exchange_strong(expected, parsed_milli,
+                std::memory_order_release, std::memory_order_acquire);
+        value_milli = cached_milli.load(std::memory_order_acquire);
+    }
+    return static_cast<float>(value_milli) / 1000.0f;
 }
 
 bool safe_es2_client_memory() {
