@@ -203,15 +203,15 @@ public class GlesLayerActivity extends Activity {
                 boolean loaderAllowsTarget = debuggable || manifestOptIn || privilegedBuild;
                 boolean packagedAbis = hasBothLayerAbis();
                 StringBuilder report = new StringBuilder();
-                report.append("COMPATIBILIDAD GLES · ").append(target).append("\\n");
+                report.append("COMPATIBILIDAD GLES · ").append(target).append("\n");
                 report.append("Android API: ").append(Build.VERSION.SDK_INT)
-                        .append(apiSupported ? " · compatible" : " · requiere API 29+").append("\\n");
-                report.append("Root: ").append(root ? "concedido" : "no disponible").append("\\n");
-                report.append("Build: ").append(Build.TYPE).append("\\n");
-                report.append("Target SDK: ").append(targetSdk).append("\\n");
-                report.append("Aplicación depurable: ").append(debuggable ? "sí" : "no").append("\\n");
-                report.append("Opt-in injectLayers: ").append(manifestOptIn ? "sí" : "no").append("\\n");
-                report.append("Bibliotecas ARMv7 + ARM64: ").append(packagedAbis ? "presentes" : "faltan").append("\\n");
+                        .append(apiSupported ? " · compatible" : " · requiere API 29+").append("\n");
+                report.append("Root: ").append(root ? "concedido" : "no disponible").append("\n");
+                report.append("Build: ").append(Build.TYPE).append("\n");
+                report.append("Target SDK: ").append(targetSdk).append("\n");
+                report.append("Aplicación depurable: ").append(debuggable ? "sí" : "no").append("\n");
+                report.append("Opt-in injectLayers: ").append(manifestOptIn ? "sí" : "no").append("\n");
+                report.append("Bibliotecas ARMv7 + ARM64: ").append(packagedAbis ? "presentes" : "faltan").append("\n");
                 report.append("Autorización LayerLoader: ").append(loaderAllowsTarget ? "sí" : "no").append("\\n\\n");
                 boolean ready = apiSupported && root && packagedAbis && loaderAllowsTarget;
                 report.append(ready
