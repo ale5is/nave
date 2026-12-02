@@ -7,6 +7,7 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -21,6 +22,7 @@ import java.util.List;
 
 public class GlesLayerActivity extends Activity {
     private static final String PREFS = "pavo_gles_layer";
+    private static final String PROFILE_PREFS = "pavo_gles_profiles";
     private static final String[] KEYS = {
             "enable_gpu_debug_layers", "gpu_debug_app",
             "gpu_debug_layers_gles", "gpu_debug_layer_app"
@@ -69,6 +71,11 @@ public class GlesLayerActivity extends Activity {
         textureScale.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, scales));
         root.addView(textureScale);
 
+        Button saveProfile = new Button(this);
+        saveProfile.setText("GUARDAR PERFIL DE TEXTURAS PARA ESTE JUEGO");
+        saveProfile.setOnClickListener(v -> saveSelectedProfile());
+        root.addView(saveProfile);
+
         Button enable = new Button(this);
         enable.setText("CONFIGURAR CAPA PARA ESTE JUEGO");
         enable.setOnClickListener(v -> enableLayer());
@@ -99,6 +106,13 @@ public class GlesLayerActivity extends Activity {
         scroll.addView(root);
         setContentView(scroll);
         loadGames();
+        games.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, android.view.View view,
+                                                 int position, long id) {
+                loadSelectedProfile();
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) { }
+        });
         showStatus();
     }
 
@@ -126,6 +140,34 @@ public class GlesLayerActivity extends Activity {
         return position >= 0 && position < packages.size() ? packages.get(position) : null;
     }
 
+    private String profileKey(String packageName) {
+        return "texture_scale_" + packageName;
+    }
+
+    private void loadSelectedProfile() {
+        String target = selectedPackage();
+        if (target == null) return;
+        String saved = getSharedPreferences(PROFILE_PREFS, MODE_PRIVATE)
+                .getString(profileKey(target), "1.00");
+        int index = "0.75".equals(saved) ? 1 : ("0.50".equals(saved) ? 2 : 0);
+        if (textureScale.getSelectedItemPosition() != index) textureScale.setSelection(index);
+    }
+
+    private void saveSelectedProfile() {
+        String target = selectedPackage();
+        if (target == null) {
+            status.setText("Selecciona primero un juego.");
+            return;
+        }
+        String scale = textureScale.getSelectedItemPosition() == 1 ? "0.75"
+                : (textureScale.getSelectedItemPosition() == 2 ? "0.50" : "1.00");
+        boolean saved = getSharedPreferences(PROFILE_PREFS, MODE_PRIVATE).edit()
+                .putString(profileKey(target), scale).commit();
+        status.setText(saved
+                ? "Perfil guardado para " + target + ": escala de texturas " + scale + ". Se aplicará al activar la capa."
+                : "No se pudo guardar el perfil de este juego.");
+    }
+
     private void enableLayer() {
         if (busy) return;
         if (Build.VERSION.SDK_INT < 29) {
@@ -141,10 +183,7 @@ public class GlesLayerActivity extends Activity {
                 : (textureScale.getSelectedItemPosition() == 2 ? "0.50" : "1.00");
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         String active = prefs.getString("active_package", prefs.getString("pending_package", ""));
-        if (prefs.getBoolean("backup_valid", false) && !target.equals(active)) {
-            status.setText("Ya hay una capa configurada para " + active + ". Desactívala y restaura sus ajustes antes de cambiar de juego; así no se mezclan configuraciones globales.");
-            return;
-        }
+        final boolean switchingTarget = prefs.getBoolean("backup_valid", false) && !target.equals(active);
         busy = true;
         status.setText("Comprobando compatibilidad y preparando una instalación transaccional…");
         new Thread(() -> {
@@ -173,6 +212,16 @@ public class GlesLayerActivity extends Activity {
                 if (!hasBothLayerAbis()) {
                     showResult("El APK instalado no contiene las dos bibliotecas GLES ARM. Reinstala el APK universal generado por GitHub Actions.");
                     return;
+                }
+                if (switchingTarget) {
+                    if (!restoreSystemSettings(prefs)) {
+                        showResult("No se pudo restaurar la configuración global del juego anterior. Se conserva el respaldo y no se cambia de juego.");
+                        return;
+                    }
+                    if (!prefs.edit().putString("pending_package", target).commit()) {
+                        showResult("Se restauró el juego anterior, pero no se pudo registrar el cambio. El respaldo permanece guardado.");
+                        return;
+                    }
                 }
                 if (!prefs.getBoolean("backup_valid", false)) {
                     SharedPreferences.Editor backup = prefs.edit();
@@ -229,8 +278,10 @@ public class GlesLayerActivity extends Activity {
                             : "No se pudo guardar el estado y tampoco completar la reversión. El respaldo sigue disponible.");
                     return;
                 }
+                getSharedPreferences(PROFILE_PREFS, MODE_PRIVATE).edit()
+                        .putString(profileKey(target), scale).apply();
                 showResult("Ajustes verificados para " + target + ". Escala: " + scale
-                        + ". La configuración del sistema quedó escrita, pero eso no demuestra que Android haya cargado la capa dentro del juego. Cierra el juego completamente y vuelve a abrirlo; después comprueba Logcat con la etiqueta PavoGLES.");
+                        + ". El perfil por juego quedó guardado y la configuración global quedó escrita, pero eso no demuestra que Android haya cargado la capa dentro del juego. Cierra el juego completamente y vuelve a abrirlo; después comprueba Logcat con la etiqueta PavoGLES.");
             } finally {
                 busy = false;
             }
