@@ -76,6 +76,11 @@ public class GlesLayerActivity extends Activity {
         saveProfile.setOnClickListener(v -> saveSelectedProfile());
         root.addView(saveProfile);
 
+        Button compatibility = new Button(this);
+        compatibility.setText("VERIFICAR COMPATIBILIDAD DEL JUEGO");
+        compatibility.setOnClickListener(v -> checkCompatibility());
+        root.addView(compatibility);
+
         Button enable = new Button(this);
         enable.setText("CONFIGURAR CAPA PARA ESTE JUEGO");
         enable.setOnClickListener(v -> enableLayer());
@@ -167,6 +172,56 @@ public class GlesLayerActivity extends Activity {
         status.setText(saved
                 ? "Perfil guardado para " + target + ": escala de texturas " + scale + ". Se aplicará al activar la capa."
                 : "No se pudo guardar el perfil de este juego.");
+    }
+
+    private void checkCompatibility() {
+        if (busy) return;
+        final String target = selectedPackage();
+        if (target == null) {
+            status.setText("Selecciona primero un juego o aplicación.");
+            return;
+        }
+        busy = true;
+        status.setText("Comprobando API, Root, autorización del juego y bibliotecas…");
+        new Thread(() -> {
+            try {
+                boolean apiSupported = Build.VERSION.SDK_INT >= 29;
+                boolean root = RootShell.isAvailable();
+                boolean debuggable = false;
+                boolean manifestOptIn = false;
+                int targetSdk = 0;
+                try {
+                    ApplicationInfo info = getPackageManager().getApplicationInfo(
+                            target, PackageManager.GET_META_DATA);
+                    debuggable = (info.flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+                    targetSdk = info.targetSdkVersion;
+                    manifestOptIn = targetSdk >= 30 && info.metaData != null
+                            && info.metaData.getBoolean("com.android.graphics.injectLayers.enable", false);
+                } catch (PackageManager.NameNotFoundException ignored) {
+                }
+                boolean privilegedBuild = "userdebug".equals(Build.TYPE) || "eng".equals(Build.TYPE);
+                boolean loaderAllowsTarget = debuggable || manifestOptIn || privilegedBuild;
+                boolean packagedAbis = hasBothLayerAbis();
+                StringBuilder report = new StringBuilder();
+                report.append("COMPATIBILIDAD GLES · ").append(target).append("\\n");
+                report.append("Android API: ").append(Build.VERSION.SDK_INT)
+                        .append(apiSupported ? " · compatible" : " · requiere API 29+").append("\\n");
+                report.append("Root: ").append(root ? "concedido" : "no disponible").append("\\n");
+                report.append("Build: ").append(Build.TYPE).append("\\n");
+                report.append("Target SDK: ").append(targetSdk).append("\\n");
+                report.append("Aplicación depurable: ").append(debuggable ? "sí" : "no").append("\\n");
+                report.append("Opt-in injectLayers: ").append(manifestOptIn ? "sí" : "no").append("\\n");
+                report.append("Bibliotecas ARMv7 + ARM64: ").append(packagedAbis ? "presentes" : "faltan").append("\\n");
+                report.append("Autorización LayerLoader: ").append(loaderAllowsTarget ? "sí" : "no").append("\\n\\n");
+                boolean ready = apiSupported && root && packagedAbis && loaderAllowsTarget;
+                report.append(ready
+                        ? "La configuración puede intentarse. La carga real solo se confirma si aparece el registro Pavo GLES texture layer initialized al abrir el juego."
+                        : "No se puede activar con las condiciones actuales. Root no sustituye el opt-in del juego en una ROM user.");
+                showResult(report.toString());
+            } finally {
+                busy = false;
+            }
+        }, "PavoGlesCompatibility").start();
     }
 
     private void enableLayer() {
