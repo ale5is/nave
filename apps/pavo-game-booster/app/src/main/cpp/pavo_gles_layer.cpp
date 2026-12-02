@@ -45,7 +45,7 @@ float configured_scale() {
         if (__system_property_get("debug.pavo.gles.texture_scale", value) > 0) {
             char* end = nullptr;
             const float parsed = std::strtof(value, &end);
-            if (end != value && *end == '\\0' && std::isfinite(parsed)
+            if (end != value && *end == '\0' && std::isfinite(parsed)
                     && parsed >= 0.5f && parsed <= 1.0f) {
                 parsed_milli = static_cast<int>(std::lround(parsed * 1000.0f));
             }
