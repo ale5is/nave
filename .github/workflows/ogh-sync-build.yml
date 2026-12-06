@@ -1,0 +1,67 @@
+name: Ogh sync and Android build
+
+on:
+  push:
+    branches: [ogh-sync-latest-kick-rtmps]
+    paths:
+      - '.github/workflows/ogh-sync-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ogh-sync-build
+  cancel-in-progress: false
+
+jobs:
+  sync-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout isolated branch
+        uses: actions/checkout@v4
+        with:
+          ref: ogh-sync-latest-kick-rtmps
+          fetch-depth: 0
+      - name: Checkout latest official Ogh
+        run: |
+          git clone --depth 1 https://github.com/AOSSIE-Org/Ogh.git /tmp/Ogh
+          mkdir -p apps
+          rm -rf apps/ogh
+          cp -a /tmp/Ogh apps/ogh
+          rm -rf apps/ogh/.git
+          echo "UPSTREAM_SHA=$(git -C /tmp/Ogh rev-parse HEAD)" >> "$GITHUB_ENV"
+      - name: Commit upstream snapshot
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/ogh
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(ogh): sync official upstream ${UPSTREAM_SHA}"
+            git push origin ogh-sync-latest-kick-rtmps
+          fi
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Run Ogh unit tests
+        working-directory: apps/ogh
+        run: |
+          chmod +x gradlew
+          ./gradlew :shared:jvmTest :androidApp:testDebugUnitTest
+      - name: Lint and compile debug APK
+        working-directory: apps/ogh
+        run: ./gradlew :androidApp:lintDebug :androidApp:assembleDebug
+      - name: Upload APK and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ogh-android-debug-${{ github.run_number }}
+          path: |
+            apps/ogh/androidApp/build/outputs/apk/debug/*.apk
+            apps/ogh/androidApp/build/reports/
+            apps/ogh/shared/build/reports/
+          if-no-files-found: warn
