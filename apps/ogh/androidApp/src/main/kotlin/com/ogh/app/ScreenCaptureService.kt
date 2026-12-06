@@ -2,6 +2,7 @@ package org.aossie.ogh
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.annotation.SuppressLint
 import android.content.Intent
@@ -65,6 +66,8 @@ class ScreenCaptureService : Service() {
         private const val EXTRA_USES_MEDIA_PROJECTION = "uses_media_projection"
         private const val EXTRA_USES_CAMERA = "uses_camera"
         private const val EXTRA_USES_MICROPHONE = "uses_microphone"
+        private const val ACTION_MUTE_MICROPHONE = "org.aossie.ogh.action.MUTE_MICROPHONE"
+        private const val ACTION_MUTE_SYSTEM_AUDIO = "org.aossie.ogh.action.MUTE_SYSTEM_AUDIO"
 
         /** Singleton reference — allows the Activity/ViewModel to communicate with the service. */
         @Volatile
@@ -152,6 +155,22 @@ class ScreenCaptureService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_MUTE_MICROPHONE -> {
+                if (isStreaming() && micEnabled) {
+                    updateLiveAudio(enableMicrophone = false, enableSystemAudio = systemAudioEnabled)
+                    updateNotification("Micrófono silenciado")
+                }
+                return START_NOT_STICKY
+            }
+            ACTION_MUTE_SYSTEM_AUDIO -> {
+                if (isStreaming() && systemAudioEnabled) {
+                    updateLiveAudio(enableMicrophone = micEnabled, enableSystemAudio = false)
+                    updateNotification("Audio del celular silenciado")
+                }
+                return START_NOT_STICKY
+            }
+        }
         Log.i(TAG, "Service started")
         startForegroundNotification(
             usesMediaProjection = intent?.getBooleanExtra(EXTRA_USES_MEDIA_PROJECTION, false) == true,
@@ -913,13 +932,40 @@ class ScreenCaptureService : Service() {
         }
     }
 
-    private fun buildNotification(text: String) = NotificationCompat.Builder(this, CHANNEL_ID)
+    private fun buildNotification(text: String): android.app.Notification {
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Ogh")
             .setContentText(text)
             .setSmallIcon(R.mipmap.ic_notification)
             .setSilent(true)
             .setOngoing(true)
-            .build()
+
+        if (isStreaming() && micEnabled) {
+            builder.addAction(
+                android.R.drawable.ic_lock_silent_mode,
+                "Silenciar micrófono",
+                muteActionPendingIntent(ACTION_MUTE_MICROPHONE, 1001),
+            )
+        }
+        if (isStreaming() && systemAudioEnabled) {
+            builder.addAction(
+                android.R.drawable.ic_lock_silent_mode,
+                "Silenciar audio del celular",
+                muteActionPendingIntent(ACTION_MUTE_SYSTEM_AUDIO, 1002),
+            )
+        }
+        return builder.build()
+    }
+
+    private fun muteActionPendingIntent(action: String, requestCode: Int): PendingIntent {
+        val intent = Intent(this, ScreenCaptureService::class.java).setAction(action)
+        return PendingIntent.getService(
+            this,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
 
     @SuppressLint("InlinedApi") // ServiceCompat ignores service-type bits before Android 10.
     private fun startForegroundNotification(
