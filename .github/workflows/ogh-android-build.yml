@@ -1,0 +1,48 @@
+name: Ogh Android validation
+
+on:
+  push:
+    branches: [ogh-sync-latest-kick-rtmps]
+      # Keep this isolated from the Unity project's normal branches.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ogh-sync-latest-kick-rtmps
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK packages
+        uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 16.0
+          packages: |
+            platform-tools
+            platforms;android-36
+            build-tools;36.0.0
+      - name: Run unit tests
+        working-directory: apps/ogh
+        run: |
+          chmod +x gradlew
+          ./gradlew :shared:jvmTest :androidApp:testDebugUnitTest
+      - name: Lint and compile debug APK
+        working-directory: apps/ogh
+        run: ./gradlew :androidApp:lintDebug :androidApp:assembleDebug
+      - name: Upload APK and test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ogh-debug-${{ github.run_number }}
+          path: |
+            apps/ogh/androidApp/build/outputs/apk/debug/*.apk
+            apps/ogh/androidApp/build/reports/
+            apps/ogh/shared/build/reports/
+          if-no-files-found: warn
