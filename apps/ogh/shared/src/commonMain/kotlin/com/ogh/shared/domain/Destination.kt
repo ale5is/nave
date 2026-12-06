@@ -34,14 +34,10 @@ data class Destination(
      * Format: "rtmp://server/app/streamKey"
      */
     val fullEndpoint: String
-        get() {
-            val baseUrl = rtmpUrl.trimEnd('/')
-            val authority = baseUrl.substringAfter("://").substringBefore('/')
-            val host = authority.substringBefore(':')
-            val isKickIngest = host.endsWith(".global-contribute.live-video.net", ignoreCase = true)
-            val path = baseUrl.substringAfter("://").substringAfter('/', missingDelimiterValue = "")
-            val ingestBase = if (isKickIngest && path.isEmpty()) "$baseUrl/app" else baseUrl
-            return "$ingestBase/$streamKey"
+        get() = if (rtmpUrl.endsWith("/")) {
+            "$rtmpUrl$streamKey"
+        } else {
+            "$rtmpUrl/$streamKey"
         }
 }
 

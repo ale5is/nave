@@ -30,34 +30,6 @@ class DestinationTest {
     }
 
     @Test
-    fun fullEndpoint_kickRootUrlAddsAppPath() {
-        val dest = Destination(
-            id = "kick",
-            name = "Kick",
-            rtmpUrl = "rtmps://fa723fc1b171.global-contribute.live-video.net/",
-            streamKey = "private-key",
-        )
-        assertEquals(
-            "rtmps://fa723fc1b171.global-contribute.live-video.net/app/private-key",
-            dest.fullEndpoint,
-        )
-    }
-
-    @Test
-    fun fullEndpoint_kickUrlWithAppPathDoesNotDuplicateIt() {
-        val dest = Destination(
-            id = "kick",
-            name = "Kick",
-            rtmpUrl = "rtmps://fa723fc1b171.global-contribute.live-video.net:443/app",
-            streamKey = "private-key",
-        )
-        assertEquals(
-            "rtmps://fa723fc1b171.global-contribute.live-video.net:443/app/private-key",
-            dest.fullEndpoint,
-        )
-    }
-
-    @Test
     fun defaultEnabled_isTrue() {
         val dest = Destination(id = "1", name = "Test", rtmpUrl = "rtmp://test", streamKey = "key")
         assertTrue(dest.enabled)
