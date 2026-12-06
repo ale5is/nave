@@ -45,6 +45,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      # Install only supported SDK packages; the legacy 'tools' package is retired.
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
