@@ -90,7 +90,7 @@ public class MainActivity extends Activity {
 
     private void addOverlayOptions(LinearLayout layout) {
         TextView heading = new TextView(this);
-        heading.setText("\\nQUÉ MOSTRAR EN EL OVERLAY");
+        heading.setText("\nQUÉ MOSTRAR EN EL OVERLAY");
         heading.setTextColor(0xFFFFFFFF);
         heading.setTextSize(17);
         heading.setPadding(0, 16, 0, 4);
