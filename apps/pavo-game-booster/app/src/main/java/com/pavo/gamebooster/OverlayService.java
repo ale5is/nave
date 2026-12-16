@@ -50,10 +50,9 @@ public class OverlayService extends Service {
         worker.scheduleAtFixedRate(() -> {
             String fps = FpsReader.sample();
             String cpu = DeviceMetrics.cpu();
-            String freq = DeviceMetrics.frequency();
+            String memory = DeviceMetrics.memory(this);
             String gpu = DeviceMetrics.gpu();
-            String temp = DeviceMetrics.temperature();
-            String snapshot = "PAVO · FPS EN VIVO · MANTÉN Y ARRASTRA\n" + fps + "\n" + cpu + "\n" + freq + "\n" + gpu + "\n" + temp;
+            String snapshot = "FPS  " + fps + "\nRAM  " + memory + "\nCPU  " + cpu + "\nGPU  " + gpu;
             main.post(() -> { if (view != null) view.setText(snapshot); });
         }, 1, 1, TimeUnit.SECONDS);
     }
@@ -69,7 +68,7 @@ public class OverlayService extends Service {
         bg.setCornerRadius(18f);
         bg.setStroke(1, 0xFF4B78A8);
         view.setBackground(bg);
-        view.setText("PAVO · MANTÉN Y ARRASTRA\nPreparando monitor…");
+        view.setText("FPS  Buscando…\nRAM  --\nCPU  --\nGPU  --");
         int type = Build.VERSION.SDK_INT >= 26
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 : WindowManager.LayoutParams.TYPE_PHONE;
