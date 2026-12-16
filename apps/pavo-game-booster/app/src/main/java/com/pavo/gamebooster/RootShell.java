@@ -21,8 +21,11 @@ public final class RootShell {
     }
 
     public static String run(String command, long timeoutMs) {
-        if (!isAvailable()) return null;
-        return execute(command, timeoutMs, true);
+        Boolean known = rootGranted;
+        if (Boolean.FALSE.equals(known)) return null;
+        String result = execute(command, timeoutMs, true);
+        if (known == null) rootGranted = result != null;
+        return result;
     }
 
     // dumpsys FPS diagnostics are available to Android's shell user on supported builds;
