@@ -11,10 +11,10 @@ Android nativo Java, API mínima 21, target API 35. Combina monitorización, ges
 - Temperatura máxima legible desde /sys/class/thermal.
 - Monitor térmico: estado oficial Android 10+ mediante PowerManager, listener en vivo, tendencia min/máx de sensores legibles, temperatura de batería separada, porcentaje/carga y estado de ahorro.
 - Recomendaciones conservadoras según la severidad térmica oficial. No cambia frecuencias, voltajes, governors ni límites térmicos.
-- Comprobación Root, superposición flotante y lectura experimental de SurfaceFlinger.
-- Gestor de aplicaciones y cierre masivo Root/Accesibilidad con límites documentados.
-- Panel de resolución/densidad: lectura de tamaño físico y DPI, campos personalizados, perfiles verticales 720p/1080p, aplicación conjunta o independiente y restauración del override guardado.
-- El panel de resolución utiliza `wm size`/`wm density` mediante `su`; requiere Root concedido. Antes del primer cambio guarda el override anterior y ofrece una confirmación de 20 segundos con reversión automática de mejor esfuerzo. Mantén la app abierta durante esa ventana. No se anuncia compatibilidad ADB/Shizuku en esta versión.
+- Comprobación Root, superposición flotante arrastrable con posición recordada y lectura experimental de FPS mediante SurfaceFlinger. La lectura usa el usuario shell de Android para evitar solicitar Root repetidamente; la disponibilidad depende de la ROM, capa y app en primer plano.
+- Gestor de aplicaciones con pestañas separadas para apps instaladas por el usuario y apps del sistema; recomendación automática conservadora para apps de usuario, excluyendo Pavo, launcher, teclado y servicios de accesibilidad activos. Componentes esenciales Android conocidos quedan protegidos.
+- Panel de resolución/densidad: configuración guiada en el primer inicio, campos personalizados, perfiles 100/90/80/75/67/50% calculados desde la resolución base del dispositivo, aplicación conjunta o independiente y restauración del override guardado. Los perfiles conservan proporción y orientación.
+- El panel de resolución utiliza `wm size`/`wm density` mediante `su`; requiere Root concedido. Antes del primer cambio guarda el override anterior y ofrece una confirmación de 20 segundos con reversión automática de mejor esfuerzo. Pulsa Confirmar para conservar el nuevo ajuste; una vez confirmado, Android mantiene el override aunque cierres Pavo o reinicies. Mantén la pantalla abierta durante la ventana de confirmación. No se anuncia compatibilidad ADB/Shizuku en esta versión.
 - Perfiles Game Mode por juego si el sistema los admite.
 - Diagnóstico GLES2 y capa GLES experimental para Android 10+.
 
@@ -35,8 +35,8 @@ El workflow del repositorio compila este subproyecto en GitHub Actions con JDK 1
 Root se solicita solo para operaciones privilegiadas. La versión actual puede gestionar cierre de aplicaciones, overrides de resolución/densidad, intervenciones Game Mode y configuración de la capa GLES, con respaldos y restauración donde se indica. No modifica governors, frecuencias CPU/GPU, voltajes ni límites térmicos. Root no elimina las restricciones de seguridad del cargador GLES.
 
 ## Gestor de aplicaciones y cierre
-- Enumera aplicaciones instaladas incluidas las de sistema; permite selección múltiple y CERRAR TODO.
-- Con Root intenta am force-stop; sin Root puede usar Accesibilidad para abrir Ajustes y pulsar Forzar detención. La automatización depende del fabricante/idioma y omite controles no reconocidos.
+- Separa las aplicaciones instaladas por el usuario de las aplicaciones del sistema. La selección recomendada solo incluye apps de usuario y excluye Pavo, launcher, teclado y servicios de accesibilidad activos. Los componentes Android esenciales conocidos no se pueden seleccionar en la pestaña Sistema.
+- Con Root intenta `am force-stop`; sin Root puede usar Accesibilidad para abrir Ajustes y pulsar Forzar detención. La automatización depende del fabricante/idioma y omite controles no reconocidos. El cierre de apps instaladas puede interrumpir descargas, reproducción, notificaciones o tareas en curso.
 - Desde Android 14, una app de terceros no puede finalizar procesos de otras apps mediante killBackgroundProcesses; sin Root/ADB/Shizuku no se garantiza un cierre real.
 - La hibernación nativa Android 12+ también puede revocar permisos y borrar caché/artefactos; no equivale a este cierre.
 
