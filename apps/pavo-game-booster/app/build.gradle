@@ -7,6 +7,11 @@ android {
     namespace 'com.pavo.gamebooster'
     compileSdk 35
     buildFeatures { aidl true }
+    packaging {
+        resources {
+            excludes += ['META-INF/versions/9/OSGI-INF/MANIFEST.MF']
+        }
+    }
 
     defaultConfig {
         applicationId 'com.pavo.gamebooster'
