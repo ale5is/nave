@@ -14,6 +14,7 @@ import android.widget.TextView;
 
 public class MainActivity extends Activity {
     private TextView metrics;
+    private Button overlayButton;
     private final android.os.Handler handler = new android.os.Handler();
     private final Runnable refresh = new Runnable() {
         @Override public void run() { refreshMetrics(); handler.postDelayed(this, 1500); }
@@ -48,7 +49,10 @@ public class MainActivity extends Activity {
                 () -> startActivity(new Intent(this, DisplayTuningActivity.class)));
         addButton(layout, "CONTROL TÉRMICO",
                 () -> startActivity(new Intent(this, ThermalGuardActivity.class)));
-        addButton(layout, "ACTIVAR FPS · BUSCAR APP EN PRIMER PLANO", this::startOverlay);
+        overlayButton = new Button(this);
+        overlayButton.setOnClickListener(v -> toggleOverlay());
+        layout.addView(overlayButton);
+        updateOverlayButton();
         addButton(layout, "GESTOR DE APLICACIONES",
                 () -> startActivity(new Intent(this, AppManagerActivity.class)));
         addButton(layout, "PERFILES GRÁFICOS POR JUEGO",
@@ -104,14 +108,14 @@ public class MainActivity extends Activity {
                 + "\n" + DeviceMetrics.temperature() + "\n\n" + KernelInspector.cpuPolicies());
     }
 
-    private void startOverlay() {
+    private void toggleOverlay() {\n        android.content.SharedPreferences p = getSharedPreferences("pavo_overlay", MODE_PRIVATE);\n        if (p.getBoolean("running", false)) {\n            stopService(new Intent(this, OverlayService.class));\n            p.edit().putBoolean("running", false).apply();\n        } else {\n            startOverlay();\n        }\n        updateOverlayButton();\n    }\n\n    private void updateOverlayButton() {\n        if (overlayButton == null) return;\n        boolean running = getSharedPreferences("pavo_overlay", MODE_PRIVATE).getBoolean("running", false);\n        overlayButton.setText(running ? "APAGAR MONITOR FPS" : "ENCENDER MONITOR FPS");\n    }\n\n    @Override protected void onResume() {\n        super.onResume();\n        updateOverlayButton();\n    }\n\n    private void startOverlay() {
         if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
             startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                     Uri.parse("package:" + getPackageName())));
             return;
         }
         Intent i = new Intent(this, OverlayService.class);
-        if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);\n        getSharedPreferences("pavo_overlay", MODE_PRIVATE).edit().putBoolean("running", true).apply();\n        updateOverlayButton();
     }
 
     @Override protected void onDestroy() {
