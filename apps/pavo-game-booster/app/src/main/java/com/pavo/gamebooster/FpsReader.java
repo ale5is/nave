@@ -11,20 +11,24 @@ public final class FpsReader {
     private static final Pattern PKG = Pattern.compile("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+");
     private static final Pattern AVG = Pattern.compile("averageFPS\\s*=\\s*([0-9]+(?:\\.[0-9]+)?)");
     private static volatile boolean timestatsEnabled;
+    private static volatile boolean timestatsRootMode;
     private static volatile long lastSampleAt;
     private static volatile String lastSample = "FPS: esperando datos del juego";
     private FpsReader() {}
 
     public static void start() {
         if (timestatsEnabled) return;
-        String result = runCommand("dumpsys SurfaceFlinger --timestats -clear -enable", 5000);
+        boolean rootMode = RootShell.isRootMode();
+        String result = runCommand("dumpsys SurfaceFlinger --timestats -clear -enable", 5000, rootMode);
         timestatsEnabled = result != null;
+        timestatsRootMode = rootMode;
     }
 
     public static void stop() {
         if (!timestatsEnabled) return;
-        runCommand("dumpsys SurfaceFlinger --timestats -disable", 4000);
+        runCommand("dumpsys SurfaceFlinger --timestats -disable", 4000, timestatsRootMode);
         timestatsEnabled = false;
+        timestatsRootMode = false;
     }
 
     public static synchronized String sample() {
@@ -133,10 +137,11 @@ public final class FpsReader {
     }
 
     private static String runCommand(String command, long timeoutMs) {
-        if (RootShell.isRootMode()) {
-            String result = RootShell.run(command, timeoutMs);
-            return result;
-        }
+        return runCommand(command, timeoutMs, RootShell.isRootMode());
+    }
+
+    private static String runCommand(String command, long timeoutMs, boolean rootMode) {
+        if (rootMode) return RootShell.run(command, timeoutMs);
         return RootShell.runShell(command, timeoutMs);
     }
 
