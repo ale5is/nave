@@ -93,9 +93,9 @@ public final class FpsReader {
                 if (line.contains("SurfaceView")) { layer = line.trim(); break; }
             }
         }
-        if (layer == null) return "FPS " + pkg + ": no se encontró una capa medible";
+        if (layer == null) return "FPS: no se encontró una capa medible";
         String latency = runCommand("dumpsys SurfaceFlinger --latency " + quote(layer), 3500);
-        if (latency == null) return "FPS " + pkg + ": lectura de fotogramas no permitida";
+        if (latency == null) return "FPS: lectura de fotogramas no permitida";
         List<Long> times = new ArrayList<>();
         String[] lines = latency.split("\n");
         // SurfaceFlinger columns: desiredPresentTime, actualPresentTime, frameReadyTime.
@@ -108,15 +108,15 @@ public final class FpsReader {
                 if (actual > 0) times.add(actual);
             } catch (Exception ignored) {}
         }
-        if (times.size() < 3) return "FPS " + pkg + ": esperando fotogramas";
+        if (times.size() < 3) return "FPS: esperando fotogramas";
         Collections.sort(times);
         List<Long> unique = new ArrayList<>();
         for (Long t : times) if (unique.isEmpty() || !unique.get(unique.size()-1).equals(t)) unique.add(t);
         int from = Math.max(0, unique.size() - 61);
         long first = unique.get(from), last = unique.get(unique.size() - 1);
-        if (last <= first) return "FPS " + pkg + ": datos insuficientes";
+        if (last <= first) return "FPS: datos insuficientes";
         double fps = (unique.size() - from - 1) * 1_000_000_000.0 / (last - first);
-        if (fps < 0 || fps > 1000) return "FPS " + pkg + ": datos no válidos";
+        if (fps < 0 || fps > 1000) return "FPS: datos no válidos";
         return String.format(Locale.US, "FPS %.1f", fps);
     }
 

@@ -13,9 +13,7 @@ import android.os.SystemClock;
 import android.util.Log;
 
 import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.Deque;
-import java.util.List;
 
 /** Non-root frame presentation sampler based on MediaProjection + VirtualDisplay + ImageReader.
  * Adapted from AndroidFPSMeter (MIT), Copyright (c) 2025 Subhobhai.

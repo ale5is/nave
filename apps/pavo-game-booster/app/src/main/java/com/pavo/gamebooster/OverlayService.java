@@ -7,11 +7,10 @@ import android.app.Service;
 import android.content.pm.ServiceInfo;
 import android.media.projection.MediaProjection;
 import android.media.projection.MediaProjectionManager;
+import android.content.Context;
 import android.content.Intent;
 import android.util.TypedValue;
 import java.util.Locale;
-import android.content.Context;
-import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
@@ -39,6 +38,7 @@ public class OverlayService extends Service {
     private float downRawX, downRawY;
     private int downX, downY;
     private boolean moved;
+    private float appliedTextSize = -1f;
     private ScreenCaptureFpsMonitor screenCaptureMonitor;
     private volatile String screenCaptureFps = "FPS --";
     private static final String EXTRA_PROJECTION_RESULT = "pavo_projection_result";
@@ -94,9 +94,15 @@ public class OverlayService extends Service {
         else if ("large".equals(size)) sp = 15f;
         else if ("custom".equals(size)) sp = prefs.getFloat("overlay_custom_sp", 12f);
         else sp = 12f;
-        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        if (Math.abs(appliedTextSize - sp) < 0.1f) return;
+        appliedTextSize = sp;
         int pad = Math.round(sp * 1.15f);
-        view.setPadding(pad, Math.round(pad * 0.85f), pad, Math.round(pad * 0.85f));
+        main.post(() -> {
+            if (view != null) {
+                view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+                view.setPadding(pad, Math.round(pad * 0.85f), pad, Math.round(pad * 0.85f));
+            }
+        });
     }
 
     private static void appendLine(StringBuilder target, String label, String value) {

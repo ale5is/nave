@@ -85,7 +85,7 @@ public class MainActivity extends Activity {
         showFirstResolutionSetup();
     }
 
-    private void addOverlayOptions(LinearLayout layout) {
+    private void showFirstResolutionSetup() {
         TextView heading = new TextView(this);
         heading.setText("\nQUÉ MOSTRAR EN EL OVERLAY");
         heading.setTextColor(0xFFFFFFFF);

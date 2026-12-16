@@ -47,7 +47,7 @@ public class OverlaySettingsActivity extends Activity {
         TextView sizeTitle = section("TAMAÑO");
         root.addView(sizeTitle);
         sizes = new RadioGroup(this);
-        sizes.setOrientation(RadioGroup.HORIZONTAL);
+        sizes.setOrientation(RadioGroup.VERTICAL);
         addSize("Pequeño", "small");
         addSize("Mediano", "medium");
         addSize("Grande", "large");
@@ -108,6 +108,7 @@ public class OverlaySettingsActivity extends Activity {
         scroll.addView(root);
         setContentView(scroll);
         String current = prefs.getString("overlay_size", "medium");
+        customSize.setEnabled("custom".equals(current));
         for (int i = 0; i < sizes.getChildCount(); i++) {
             RadioButton b = (RadioButton) sizes.getChildAt(i);
             if (current.equals(b.getTag())) b.setChecked(true);
