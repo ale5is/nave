@@ -33,6 +33,7 @@ public class AppManagerActivity extends Activity {
     private final List<ApplicationInfo> userApps = new ArrayList<>(), systemApps = new ArrayList<>();
     private boolean updatingSelection = false, showingSystem = false;
     private String homePackage, keyboardPackage;
+    private final Set<String> accessibilityPackages = new LinkedHashSet<>();
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -131,6 +132,15 @@ public class AppManagerActivity extends Activity {
             String ime = Settings.Secure.getString(getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD);
             if (ime != null && ime.contains("/")) keyboardPackage = ime.substring(0,ime.indexOf('/'));
         } catch (Exception ignored) {}
+        try {
+            String enabled = Settings.Secure.getString(getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+            if (enabled != null) {
+                for (String component : enabled.split(":")) {
+                    int slash = component.indexOf('/');
+                    if (slash > 0) accessibilityPackages.add(component.substring(0,slash));
+                }
+            }
+        } catch (Exception ignored) {}
     }
 
     @Override protected void onResume() {
@@ -178,7 +188,7 @@ public class AppManagerActivity extends Activity {
 
     private boolean protectedPackage(ApplicationInfo app, boolean system) {
         String p=app.packageName;
-        if(p.equals(getPackageName()) || p.equals(homePackage) || p.equals(keyboardPackage)) return true;
+        if(p.equals(getPackageName()) || p.equals(homePackage) || p.equals(keyboardPackage) || accessibilityPackages.contains(p)) return true;
         if(system && (p.equals("android") || p.startsWith("com.android.") ||
                 p.equals("com.google.android.gms") || p.equals("com.google.android.gsf"))) return true;
         return false;
