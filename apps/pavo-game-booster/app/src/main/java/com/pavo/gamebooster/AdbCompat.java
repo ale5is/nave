@@ -23,15 +23,32 @@ public final class AdbCompat {
         return call.value instanceof Boolean && (Boolean) call.value;
     }
 
+    public static boolean hasIdentity(Context context) {
+        Call call = invoke("hasIdentity", new Class<?>[]{Context.class}, context.getApplicationContext());
+        return call.value instanceof Boolean && (Boolean) call.value;
+    }
+
     public static String pair(Context context, int port, String code) {
         Call call = invoke("pair", new Class<?>[]{Context.class, int.class, String.class},
                 context.getApplicationContext(), port, code);
         return call.error != null ? call.error : (call.value == null ? null : String.valueOf(call.value));
     }
 
+    public static String pair(Context context, String host, int port, String code) {
+        Call call = invoke("pair", new Class<?>[]{Context.class, String.class, int.class, String.class},
+                context.getApplicationContext(), host, port, code);
+        return call.error != null ? call.error : (call.value == null ? null : String.valueOf(call.value));
+    }
+
     public static String connect(Context context, int port) {
         Call call = invoke("connect", new Class<?>[]{Context.class, int.class},
                 context.getApplicationContext(), port);
+        return call.error != null ? call.error : (call.value == null ? null : String.valueOf(call.value));
+    }
+
+    public static String connect(Context context, String host, int port) {
+        Call call = invoke("connect", new Class<?>[]{Context.class, String.class, int.class},
+                context.getApplicationContext(), host, port);
         return call.error != null ? call.error : (call.value == null ? null : String.valueOf(call.value));
     }
 

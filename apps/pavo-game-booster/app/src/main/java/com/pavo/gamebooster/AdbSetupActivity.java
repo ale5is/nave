@@ -1,7 +1,10 @@
 package com.pavo.gamebooster;
 
 import android.app.Activity;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.content.Intent;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.InputType;
@@ -42,6 +45,11 @@ public class AdbSetupActivity extends Activity {
         description.setPadding(0, 10, 0, 16);
         content.addView(description);
 
+        Button notificationPairing = new Button(this);
+        notificationPairing.setText("INICIAR EMPAREJAMIENTO AUTOMÁTICO");
+        notificationPairing.setOnClickListener(v -> requestNotificationsAndStartPairing());
+        content.addView(notificationPairing);
+
         Button openSettings = new Button(this);
         openSettings.setText("ABRIR OPCIONES DE DESARROLLADOR");
         openSettings.setOnClickListener(v -> {
@@ -51,15 +59,17 @@ public class AdbSetupActivity extends Activity {
         content.addView(openSettings);
 
         TextView steps = text(
-                "1. Activa Depuración inalámbrica.\n"
-                + "2. Entra en ‘Emparejar dispositivo con código’ y deja esa pantalla abierta.\n"
-                + "3. Copia el puerto de emparejamiento y el código de seis dígitos aquí.\n"
-                + "4. Después del emparejamiento, vuelve a la pantalla principal de Depuración inalámbrica "
-                + "y copia su puerto de conexión (es distinto del puerto de emparejamiento).",
+                "1. Pulsa ‘Iniciar emparejamiento automático’; Pavo crea la notificación y abre Opciones de desarrollador.\n"
+                + "2. Activa Depuración inalámbrica y entra en ‘Emparejar dispositivo con código’.\n"
+                + "3. Desliza el panel de notificaciones y escribe el código de seis dígitos en la notificación de Pavo, igual que en Shizuku.\n"
+                + "4. Pavo detecta automáticamente ambos puertos, guarda su identidad y conecta. No necesitas copiar puertos ni activar Accesibilidad para emparejar.",
                 14, 0xFFEAF2FF);
         steps.setPadding(0, 16, 0, 12);
         content.addView(steps);
 
+        TextView manualTitle = text("ALTERNATIVA MANUAL · SI NO APARECE LA NOTIFICACIÓN", 13, 0xFFFFD18A);
+        manualTitle.setPadding(0, 16, 0, 4);
+        content.addView(manualTitle);
         pairingPort = field("Puerto de emparejamiento", InputType.TYPE_CLASS_NUMBER);
         pairingCode = field("Código de seis dígitos", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         pairingCode.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(6)});
@@ -84,9 +94,23 @@ public class AdbSetupActivity extends Activity {
         connectButton.setOnClickListener(v -> connect());
         content.addView(connectButton);
 
-        status = text("Estado: " + (AdbCompat.isPaired(this)
+        Button manualToggle = new Button(this);
+        manualToggle.setText("MOSTRAR EMPAREJAMIENTO MANUAL");
+        content.addView(manualToggle);
+        View[] manualViews = {manualTitle, pairingPort, pairingCode, pairButton, sessionLabel, sessionPort, connectButton};
+        for (View view : manualViews) view.setVisibility(View.GONE);
+        manualToggle.setOnClickListener(v -> {
+            boolean show = pairingPort.getVisibility() != View.VISIBLE;
+            for (View view : manualViews) view.setVisibility(show ? View.VISIBLE : View.GONE);
+            manualToggle.setText(show ? "OCULTAR EMPAREJAMIENTO MANUAL" : "MOSTRAR EMPAREJAMIENTO MANUAL");
+        });
+
+        String pairingState = AdbCompat.isPaired(this)
                 ? "Pavo ya está emparejado; puedes volver a conectar."
-                : "Aún no hay una identidad emparejada."), 14, 0xFFFFD18A);
+                : AdbCompat.hasIdentity(this)
+                    ? "Hay una identidad ADB guardada; Pavo intentará validarla y reconectar."
+                    : "Aún no hay una identidad emparejada.";
+        status = text("Estado: " + pairingState, 14, 0xFFFFD18A);
         status.setPadding(0, 16, 0, 16);
         content.addView(status);
 
@@ -115,6 +139,63 @@ public class AdbSetupActivity extends Activity {
                 if (error == null) sessionPort.requestFocus();
             });
         }, "PavoAdbPairing").start();
+    }
+
+    private void requestNotificationsAndStartPairing() {
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 7413);
+            return;
+        }
+        NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel channel = manager.getNotificationChannel("pavo_adb_pairing");
+            if (channel == null) {
+                channel = new NotificationChannel("pavo_adb_pairing", "Emparejamiento ADB de Pavo", NotificationManager.IMPORTANCE_DEFAULT);
+                channel.setDescription("Código de Depuración inalámbrica y estado de conexión.");
+                manager.createNotificationChannel(channel);
+            }
+            if (channel.getImportance() == NotificationManager.IMPORTANCE_NONE) {
+                status.setText("El canal de notificaciones de emparejamiento está bloqueado. Actívalo o utiliza el modo manual.");
+                Intent settings = new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())
+                        .putExtra(Settings.EXTRA_CHANNEL_ID, "pavo_adb_pairing");
+                startActivity(settings);
+                return;
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 24 && !manager.areNotificationsEnabled()) {
+            status.setText("Las notificaciones de Pavo están desactivadas. Actívalas para poder introducir el código desde el panel de notificaciones; también puedes usar el modo manual.");
+            startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+            return;
+        }
+        startNotificationPairing();
+    }
+
+    private void startNotificationPairing() {
+        try {
+            AdbPairingService.start(this);
+            status.setText("Pavo está buscando el servicio de emparejamiento. Abre Depuración inalámbrica → Emparejar dispositivo con código y responde a la notificación de Pavo.");
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
+        } catch (Throwable error) {
+            status.setText("No se pudo iniciar el emparejamiento por notificación: " + error.getClass().getSimpleName());
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != 7413) return;
+        if (grantResults.length > 0 && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            startNotificationPairing();
+        } else if (status != null) {
+            status.setText("Sin permiso de notificaciones no se puede mostrar el campo para introducir el código. Concede el permiso o utiliza el modo manual.");
+            if (Build.VERSION.SDK_INT >= 26) {
+                startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+            }
+        }
     }
 
     private void connect() {

@@ -16,6 +16,8 @@ object PavoAdbBridge {
     private const val IDENTITY_DIR = "adb-identity"
     private const val CERT_FILE = "adb-cert.pem"
     private const val KEY_FILE = "adb-private-key.pem"
+    private const val PAIRING_PREFS = "pavo_adb_pairing"
+    private const val PAIRING_CONFIRMED = "pairing_confirmed"
     private const val IDENTITY_VALIDITY_MS = 315360000000L // 10 years
     private val lock = Any()
     @Volatile private var connection: Kadb? = null
@@ -39,40 +41,58 @@ object PavoAdbBridge {
     @JvmStatic fun isConnected(): Boolean = connection != null
 
     @JvmStatic fun isPaired(context: Context): Boolean {
-        val directory = File(context.applicationContext.filesDir, IDENTITY_DIR)
-        return File(directory, CERT_FILE).isFile && File(directory, KEY_FILE).isFile
+        return identityFilesExist(context) && context.applicationContext
+            .getSharedPreferences(PAIRING_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(PAIRING_CONFIRMED, false)
     }
+
+    @JvmStatic fun hasIdentity(context: Context): Boolean = identityFilesExist(context)
 
     /** Pair once using the six-digit code shown by Android Wireless debugging. */
     @JvmStatic fun pair(context: Context, pairingPort: Int, code: String): String? {
+        return pair(context, LOOPBACK, pairingPort, code)
+    }
+
+    /** Pair against the local endpoint discovered through Android NSD. */
+    @JvmStatic fun pair(context: Context, host: String, pairingPort: Int, code: String): String? {
         if (!isSupported()) return "La conexión ADB integrada requiere Android 11 o superior."
-        if (pairingPort !in 1..65535 || !code.matches(Regex("[0-9]{6}"))) {
+        if (!isSafeHost(host) || pairingPort !in 1..65535 || !code.matches(Regex("[0-9]{6}"))) {
             return "Puerto o código de emparejamiento inválido. El código debe tener seis dígitos."
         }
+        var generatedIdentity = false
         return try {
             synchronized(lock) {
                 restoreIdentity(context)
-                if (!isPaired(context)) {
+                if (!identityFilesExist(context)) {
                     KadbCert.get(notAfter = System.currentTimeMillis() + IDENTITY_VALIDITY_MS)
                     persistIdentity(context)
+                    generatedIdentity = true
                 }
-                runBlocking { Kadb.pair(LOOPBACK, pairingPort, code, "Pavo Game Booster") }
+                runBlocking { Kadb.pair(host, pairingPort, code, "Pavo Game Booster") }
             }
+            context.applicationContext.getSharedPreferences(PAIRING_PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(PAIRING_CONFIRMED, true).commit()
             null
         } catch (error: Throwable) {
+            if (generatedIdentity) synchronized(lock) { deleteIdentity(context) }
             error.message ?: error.javaClass.simpleName
         }
     }
 
     /** Connect to the separate Wireless debugging session port and verify shell UID 2000. */
     @JvmStatic fun connect(context: Context, sessionPort: Int): String? {
+        return connect(context, LOOPBACK, sessionPort)
+    }
+
+    /** Connect to the local endpoint discovered through Android NSD. */
+    @JvmStatic fun connect(context: Context, host: String, sessionPort: Int): String? {
         if (!isSupported()) return "La conexión ADB integrada requiere Android 11 o superior."
-        if (sessionPort !in 1..65535) return "Puerto de conexión inválido."
+        if (!isSafeHost(host) || sessionPort !in 1..65535) return "Puerto o dirección de conexión inválidos."
         return try {
             synchronized(lock) {
                 restoreIdentity(context)
-                if (!isPaired(context)) throw IllegalStateException("Primero empareja Pavo desde Depuración inalámbrica.")
-                val candidate = Kadb.create(LOOPBACK, sessionPort, 5000, 12000)
+                if (!identityFilesExist(context)) throw IllegalStateException("Primero empareja Pavo desde Depuración inalámbrica.")
+                val candidate = Kadb.create(host, sessionPort, 5000, 12000)
                 try {
                     val identity = candidate.shell("id -u")
                     if (identity.exitCode != 0 || identity.allOutput.trim() != "2000") {
@@ -81,6 +101,8 @@ object PavoAdbBridge {
                     }
                     connection?.close()
                     connection = candidate
+                    context.applicationContext.getSharedPreferences(PAIRING_PREFS, Context.MODE_PRIVATE)
+                        .edit().putBoolean(PAIRING_CONFIRMED, true).commit()
                 } catch (error: Throwable) {
                     runCatching { candidate.close() }
                     throw error
@@ -122,6 +144,22 @@ object PavoAdbBridge {
         if (latencyCommand.matches(command) || appMaintenanceCommand.matches(command)) return true
         val parts = command.split("&&")
         return parts.isNotEmpty() && parts.size <= 2 && parts.all { displayCommand.matches(it.trim()) }
+    }
+
+    private fun isSafeHost(host: String): Boolean = host.isNotBlank()
+        && host.length <= 64 && host.matches(Regex("[0-9a-fA-F:.%_-]+"))
+
+    private fun identityFilesExist(context: Context): Boolean {
+        val directory = File(context.applicationContext.filesDir, IDENTITY_DIR)
+        return File(directory, CERT_FILE).isFile && File(directory, KEY_FILE).isFile
+    }
+
+    private fun deleteIdentity(context: Context) {
+        val directory = File(context.applicationContext.filesDir, IDENTITY_DIR)
+        File(directory, CERT_FILE).delete()
+        File(directory, KEY_FILE).delete()
+        context.applicationContext.getSharedPreferences(PAIRING_PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(PAIRING_CONFIRMED, false).commit()
     }
 
     private fun restoreIdentity(context: Context) {
