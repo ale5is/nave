@@ -124,7 +124,7 @@ public class DisplayTuningActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(root);
         setContentView(scroll);
-        if (android.os.Build.VERSION.SDK_INT >= 23) {
+        if (android.os.Build.VERSION.SDK_INT >= 24) {
             Shizuku.addBinderReceivedListenerSticky(binderReceived);
             Shizuku.addBinderDeadListener(binderDead);
             Shizuku.addRequestPermissionResultListener(permissionResult);
@@ -135,8 +135,8 @@ public class DisplayTuningActivity extends Activity {
     }
 
     private void connectShizuku() {
-        if (android.os.Build.VERSION.SDK_INT < 23) {
-            status.setText("Shizuku requiere Android 6.0/API 23 o superior.");
+        if (android.os.Build.VERSION.SDK_INT < 24) {
+            status.setText("Esta integración de Shizuku requiere Android 7.0/API 24 o superior. En versiones anteriores puedes usar el modo Root global.");
             return;
         }
         try {
@@ -194,7 +194,7 @@ public class DisplayTuningActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
-        if (android.os.Build.VERSION.SDK_INT >= 23) {
+        if (android.os.Build.VERSION.SDK_INT >= 24) {
             Shizuku.removeBinderReceivedListener(binderReceived);
             Shizuku.removeBinderDeadListener(binderDead);
             Shizuku.removeRequestPermissionResultListener(permissionResult);

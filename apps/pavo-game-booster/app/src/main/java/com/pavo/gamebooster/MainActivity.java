@@ -120,7 +120,7 @@ public class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(layout);
         setContentView(scroll);
-        if (Build.VERSION.SDK_INT >= 23) {
+        if (Build.VERSION.SDK_INT >= 24) {
             Shizuku.addBinderReceivedListenerSticky(shizukuBinderReceived);
             Shizuku.addBinderDeadListener(shizukuBinderDead);
             Shizuku.addRequestPermissionResultListener(shizukuPermissionResult);
@@ -229,8 +229,8 @@ public class MainActivity extends Activity {
 
     private void connectShizuku() {
         try {
-            if (Build.VERSION.SDK_INT < 23) {
-                android.widget.Toast.makeText(this, "Shizuku requiere Android 6.0 o superior.", android.widget.Toast.LENGTH_LONG).show();
+            if (Build.VERSION.SDK_INT < 24) {
+                android.widget.Toast.makeText(this, "Esta integración de Shizuku requiere Android 7.0 o superior. En versiones anteriores Pavo sigue disponible, pero FPS sin Root no se activa.", android.widget.Toast.LENGTH_LONG).show();
                 return;
             }
             if (!Shizuku.pingBinder()) {
@@ -301,7 +301,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         handler.removeCallbacks(refresh);
-        if (Build.VERSION.SDK_INT >= 23) {
+        if (Build.VERSION.SDK_INT >= 24) {
             Shizuku.removeBinderReceivedListener(shizukuBinderReceived);
             Shizuku.removeBinderDeadListener(shizukuBinderDead);
             Shizuku.removeRequestPermissionResultListener(shizukuPermissionResult);
