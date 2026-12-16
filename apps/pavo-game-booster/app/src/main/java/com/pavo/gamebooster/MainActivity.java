@@ -48,7 +48,7 @@ public class MainActivity extends Activity {
                 () -> startActivity(new Intent(this, DisplayTuningActivity.class)));
         addButton(layout, "CONTROL TÉRMICO",
                 () -> startActivity(new Intent(this, ThermalGuardActivity.class)));
-        addButton(layout, "ACTIVAR MONITOR FLOTANTE · ARRASTRABLE", this::startOverlay);
+        addButton(layout, "ACTIVAR FPS · BUSCAR APP EN PRIMER PLANO", this::startOverlay);
         addButton(layout, "GESTOR DE APLICACIONES",
                 () -> startActivity(new Intent(this, AppManagerActivity.class)));
         addButton(layout, "PERFILES GRÁFICOS POR JUEGO",
@@ -65,14 +65,6 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> metrics.setText(metrics.getText() + "\nRoot: " + (granted ? "concedido" : "no disponible")));
         }).start());
         layout.addView(root);
-
-        Button fps = new Button(this);
-        fps.setText("MEDIR FPS DE LA APP EN PRIMER PLANO");
-        fps.setOnClickListener(v -> new Thread(() -> {
-            String result = FpsReader.sample();
-            runOnUiThread(() -> metrics.setText(metrics.getText() + "\n\n" + result));
-        }).start());
-        layout.addView(fps);
 
         TextView warning = new TextView(this);
         warning.setText("\nPavo no modifica frecuencias, voltajes ni límites térmicos. Las funciones avanzadas dependen de Android, Root y del fabricante.");
