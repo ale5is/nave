@@ -124,9 +124,11 @@ public class DisplayTuningActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(root);
         setContentView(scroll);
-        Shizuku.addBinderReceivedListenerSticky(binderReceived);
-        Shizuku.addBinderDeadListener(binderDead);
-        Shizuku.addRequestPermissionResultListener(permissionResult);
+        if (android.os.Build.VERSION.SDK_INT >= 23) {
+            Shizuku.addBinderReceivedListenerSticky(binderReceived);
+            Shizuku.addBinderDeadListener(binderDead);
+            Shizuku.addRequestPermissionResultListener(permissionResult);
+        }
         updateShizukuButton();
         loadBaseline();
         showCurrent();
@@ -192,9 +194,11 @@ public class DisplayTuningActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
-        Shizuku.removeBinderReceivedListener(binderReceived);
-        Shizuku.removeBinderDeadListener(binderDead);
-        Shizuku.removeRequestPermissionResultListener(permissionResult);
+        if (android.os.Build.VERSION.SDK_INT >= 23) {
+            Shizuku.removeBinderReceivedListener(binderReceived);
+            Shizuku.removeBinderDeadListener(binderDead);
+            Shizuku.removeRequestPermissionResultListener(permissionResult);
+        }
         super.onDestroy();
     }
 

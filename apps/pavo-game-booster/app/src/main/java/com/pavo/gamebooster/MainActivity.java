@@ -120,9 +120,11 @@ public class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(layout);
         setContentView(scroll);
-        Shizuku.addBinderReceivedListenerSticky(shizukuBinderReceived);
-        Shizuku.addBinderDeadListener(shizukuBinderDead);
-        Shizuku.addRequestPermissionResultListener(shizukuPermissionResult);
+        if (Build.VERSION.SDK_INT >= 23) {
+            Shizuku.addBinderReceivedListenerSticky(shizukuBinderReceived);
+            Shizuku.addBinderDeadListener(shizukuBinderDead);
+            Shizuku.addRequestPermissionResultListener(shizukuPermissionResult);
+        }
         if (ShizukuCommandClient.isConnected()) updateShizukuButton();
         handler.post(refresh);
         showFirstResolutionSetup();
@@ -299,9 +301,11 @@ public class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         handler.removeCallbacks(refresh);
-        Shizuku.removeBinderReceivedListener(shizukuBinderReceived);
-        Shizuku.removeBinderDeadListener(shizukuBinderDead);
-        Shizuku.removeRequestPermissionResultListener(shizukuPermissionResult);
+        if (Build.VERSION.SDK_INT >= 23) {
+            Shizuku.removeBinderReceivedListener(shizukuBinderReceived);
+            Shizuku.removeBinderDeadListener(shizukuBinderDead);
+            Shizuku.removeRequestPermissionResultListener(shizukuPermissionResult);
+        }
         super.onDestroy();
     }
 }

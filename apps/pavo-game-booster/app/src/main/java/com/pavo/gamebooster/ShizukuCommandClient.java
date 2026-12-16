@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.ServiceConnection;
 import android.os.IBinder;
 import android.os.RemoteException;
+import android.os.Build;
 
 import rikka.shizuku.Shizuku;
 
@@ -36,6 +37,7 @@ public final class ShizukuCommandClient {
     /** Bind only after an Activity has explicitly obtained Shizuku permission. */
     public static synchronized boolean connect(Context context) {
         try {
+            if (Build.VERSION.SDK_INT < 23) return false;
             if (!Shizuku.pingBinder() || Shizuku.getUid() != 2000
                     || Shizuku.checkSelfPermission() != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 return false;
@@ -61,6 +63,7 @@ public final class ShizukuCommandClient {
 
     public static boolean isConnected() {
         try {
+            if (Build.VERSION.SDK_INT < 23) return false;
             return service != null && Shizuku.pingBinder() && Shizuku.getUid() == 2000
                     && Shizuku.checkSelfPermission() == android.content.pm.PackageManager.PERMISSION_GRANTED;
         } catch (Throwable ignored) { return false; }
