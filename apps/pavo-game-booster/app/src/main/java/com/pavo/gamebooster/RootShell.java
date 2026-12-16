@@ -7,7 +7,14 @@ import java.util.concurrent.TimeUnit;
 
 public final class RootShell {
     private static volatile Boolean rootGranted;
+    private static volatile boolean useRoot;
     private RootShell() {}
+
+    public static void setUseRoot(boolean enabled) { useRoot = enabled; }
+    public static boolean isRootMode() { return useRoot; }
+
+    // An explicit user retry may ask Magisk again after a previous denial.
+    public static void retryRootAuthorization() { rootGranted = null; }
 
     public static boolean isAvailable() {
         if (rootGranted != null) return rootGranted;
@@ -21,15 +28,11 @@ public final class RootShell {
     }
 
     public static String run(String command, long timeoutMs) {
-        Boolean known = rootGranted;
-        if (Boolean.FALSE.equals(known)) return null;
-        String result = execute(command, timeoutMs, true);
-        if (known == null) rootGranted = result != null;
-        return result;
+        if (!isAvailable()) return null;
+        return execute(command, timeoutMs, true);
     }
 
-    // dumpsys FPS diagnostics are available to Android's shell user on supported builds;
-    // do not request superuser access every few seconds just to read frame statistics.
+    // Non-root mode intentionally uses Android's normal shell identity.
     public static String runShell(String command, long timeoutMs) {
         return execute(command, timeoutMs, false);
     }
