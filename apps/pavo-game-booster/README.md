@@ -13,7 +13,8 @@ Android nativo Java, API mínima 21, target API 35. Combina monitorización, ges
 - Recomendaciones conservadoras según la severidad térmica oficial. No cambia frecuencias, voltajes, governors ni límites térmicos.
 - Comprobación Root, superposición flotante y lectura experimental de SurfaceFlinger.
 - Gestor de aplicaciones y cierre masivo Root/Accesibilidad con límites documentados.
-- Ajustes de resolución/densidad con respaldo y reversión de mejor esfuerzo.
+- Panel de resolución/densidad: lectura de tamaño físico y DPI, campos personalizados, perfiles verticales 720p/1080p, aplicación conjunta o independiente y restauración del override guardado.
+- El panel de resolución utiliza `wm size`/`wm density` mediante `su`; requiere Root concedido. Antes del primer cambio guarda el override anterior y ofrece una confirmación de 20 segundos con reversión automática de mejor esfuerzo. Mantén la app abierta durante esa ventana. No se anuncia compatibilidad ADB/Shizuku en esta versión.
 - Perfiles Game Mode por juego si el sistema los admite.
 - Diagnóstico GLES2 y capa GLES experimental para Android 10+.
 
