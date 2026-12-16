@@ -61,7 +61,7 @@ public class AdbSetupActivity extends Activity {
         content.addView(steps);
 
         pairingPort = field("Puerto de emparejamiento", InputType.TYPE_CLASS_NUMBER);
-        pairingCode = field("Código de seis dígitos", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_PASSWORD);
+        pairingCode = field("Código de seis dígitos", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         pairingCode.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(6)});
         content.addView(pairingPort);
         content.addView(pairingCode);
