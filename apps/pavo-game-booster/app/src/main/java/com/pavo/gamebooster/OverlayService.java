@@ -52,7 +52,9 @@ public class OverlayService extends Service {
             String cpu = DeviceMetrics.cpu();
             String memory = DeviceMetrics.memory(this);
             String gpu = DeviceMetrics.gpu();
-            String snapshot = "FPS  " + fps + "\nRAM  " + memory + "\nCPU  " + cpu + "\nGPU  " + gpu;
+            String mode = RootShell.isRootMode() ? "ROOT · MAGISK" : "SIN ROOT";
+            String cleanFps = fps == null ? "sin datos" : fps.replaceFirst("^FPS\\s*", "");
+            String snapshot = "MODO  " + mode + "\nFPS  " + cleanFps + "\nRAM  " + memory + "\nCPU  " + cpu + "\nGPU  " + gpu;
             main.post(() -> { if (view != null) view.setText(snapshot); });
         }, 1, 1, TimeUnit.SECONDS);
     }
