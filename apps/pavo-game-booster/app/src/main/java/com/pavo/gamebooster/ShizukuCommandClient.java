@@ -48,7 +48,7 @@ public final class ShizukuCommandClient {
                 args = new Shizuku.UserServiceArgs(
                         new ComponentName(context.getPackageName(), DisplayCommandService.class.getName()))
                         .daemon(false).processNameSuffix("command")
-                        .debuggable(BuildConfig.DEBUG).version(BuildConfig.VERSION_CODE);
+                        .debuggable(false).version(1);
                 Shizuku.addBinderDeadListener(binderDead);
             }
             binding = true;

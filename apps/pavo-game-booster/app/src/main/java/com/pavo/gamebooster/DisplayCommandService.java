@@ -60,7 +60,7 @@ public final class DisplayCommandService extends IDisplayCommandService.Stub {
             boolean finished = false;
             while (System.currentTimeMillis() < deadline) {
                 try { process.exitValue(); finished = true; break; }
-                catch (IllegalThreadStateException running) {
+                catch (IllegalThreadStateException stillRunning) {
                     try { Thread.sleep(40); }
                     catch (InterruptedException interrupted) {
                         Thread.currentThread().interrupt();
