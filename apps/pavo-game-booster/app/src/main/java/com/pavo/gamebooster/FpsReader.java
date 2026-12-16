@@ -17,7 +17,7 @@ public final class FpsReader {
     private FpsReader() {}
 
     public static void start() {
-        if (timestatsEnabled) return;
+        if (!RootShell.isRootMode() || timestatsEnabled) return;
         boolean rootMode = RootShell.isRootMode();
         String result = runCommand("dumpsys SurfaceFlinger --timestats -clear -enable", 5000, rootMode);
         timestatsEnabled = result != null;
@@ -79,13 +79,13 @@ public final class FpsReader {
         try {
             double fps = Double.parseDouble(m.group(1));
             if (fps < 0 || fps > 1000) return null;
-            return String.format(Locale.US, "FPS %s: %.1f · SurfaceFlinger", pkg, fps);
+            return String.format(Locale.US, "FPS %.1f", fps);
         } catch (Exception e) { return null; }
     }
 
     private static String sampleLatency(String pkg) {
         String list = runCommand("dumpsys SurfaceFlinger --list", 3500);
-        if (list == null) return "FPS " + pkg + ": SurfaceFlinger no accesible para esta app";
+        if (list == null) return "FPS: SurfaceFlinger no accesible";
         String layer = null;
         for (String line : list.split("\n")) {
             if (line.contains(pkg)) {
@@ -117,7 +117,7 @@ public final class FpsReader {
         if (last <= first) return "FPS " + pkg + ": datos insuficientes";
         double fps = (unique.size() - from - 1) * 1_000_000_000.0 / (last - first);
         if (fps < 0 || fps > 1000) return "FPS " + pkg + ": datos no válidos";
-        return String.format(Locale.US, "FPS %s: %.1f · SurfaceFlinger (estimado)", pkg, fps);
+        return String.format(Locale.US, "FPS %.1f", fps);
     }
 
     private static String packageFromFocus(String dump) {

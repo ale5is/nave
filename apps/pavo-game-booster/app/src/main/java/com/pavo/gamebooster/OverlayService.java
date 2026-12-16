@@ -4,6 +4,12 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.Service;
+import android.content.pm.ServiceInfo;
+import android.media.projection.MediaProjection;
+import android.media.projection.MediaProjectionManager;
+import android.content.Intent;
+import android.util.TypedValue;
+import java.util.Locale;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -33,11 +39,14 @@ public class OverlayService extends Service {
     private float downRawX, downRawY;
     private int downX, downY;
     private boolean moved;
+    private ScreenCaptureFpsMonitor screenCaptureMonitor;
+    private volatile String screenCaptureFps = "FPS --";
+    private static final String EXTRA_PROJECTION_RESULT = "pavo_projection_result";
+    private static final String EXTRA_PROJECTION_DATA = "pavo_projection_data";
 
     @Override public void onCreate() {
         super.onCreate();
         createChannel();
-        startForeground(41, notification());
         if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) { stopSelf(); return; }
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("running", true).apply();
         showOverlay();
@@ -52,10 +61,17 @@ public class OverlayService extends Service {
             if (prefs.getBoolean("show_root_mode", true)) {
                 appendLine(snapshot, "MODO", RootShell.isRootMode() ? "ROOT · MAGISK" : "SIN ROOT");
             }
+            applyOverlayAppearance(prefs);
             if (prefs.getBoolean("show_fps", true)) {
-                FpsReader.start();
-                String fps = FpsReader.sample();
-                appendLine(snapshot, "FPS", fps == null ? "sin datos" : fps.replaceFirst("^FPS\\s*", ""));
+                if (RootShell.isRootMode()) {
+                    FpsReader.start();
+                    String fps = FpsReader.sample();
+                    appendLine(snapshot, "FPS", fps == null ? "--" : fps.replaceFirst("^FPS\\s*", ""));
+                } else {
+                    appendLine(snapshot, "FPS", screenCaptureMonitor == null
+                            ? "permiso de captura requerido"
+                            : screenCaptureFps.replaceFirst("^FPS\\s*", ""));
+                }
             } else {
                 FpsReader.stop();
             }
@@ -68,6 +84,19 @@ public class OverlayService extends Service {
                     ? "Overlay sin métricas\nActiva elementos desde Pavo Game Booster" : snapshot.toString();
             main.post(() -> { if (view != null) view.setText(rendered); });
         }, 1, 1, TimeUnit.SECONDS);
+    }
+
+    private void applyOverlayAppearance(SharedPreferences prefs) {
+        if (view == null) return;
+        String size = prefs.getString("overlay_size", "medium");
+        float sp;
+        if ("small".equals(size)) sp = 10f;
+        else if ("large".equals(size)) sp = 15f;
+        else if ("custom".equals(size)) sp = prefs.getFloat("overlay_custom_sp", 12f);
+        else sp = 12f;
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        int pad = Math.round(sp * 1.15f);
+        view.setPadding(pad, Math.round(pad * 0.85f), pad, Math.round(pad * 0.85f));
     }
 
     private static void appendLine(StringBuilder target, String label, String value) {
@@ -142,11 +171,63 @@ public class OverlayService extends Service {
                 .setSmallIcon(android.R.drawable.ic_menu_info_details).setOngoing(true).build();
     }
 
-    @Override public int onStartCommand(Intent i, int flags, int id) { return START_STICKY; }
+    @Override public int onStartCommand(Intent i, int flags, int id) {
+        int resultCode = i == null ? android.app.Activity.RESULT_CANCELED
+                : i.getIntExtra(EXTRA_PROJECTION_RESULT, android.app.Activity.RESULT_CANCELED);
+        Intent projectionData = i == null ? null : (Build.VERSION.SDK_INT >= 33
+                ? i.getParcelableExtra(EXTRA_PROJECTION_DATA, Intent.class)
+                : getLegacyProjectionData(i));
+        boolean hasProjection = resultCode == android.app.Activity.RESULT_OK && projectionData != null;
+        startForegroundForMode(hasProjection);
+        if (hasProjection) startScreenCaptureEngine(resultCode, projectionData);
+        return hasProjection ? START_NOT_STICKY : START_STICKY;
+    }
+
+    @SuppressWarnings("deprecation")
+    private Intent getLegacyProjectionData(Intent intent) {
+        return intent.getParcelableExtra(EXTRA_PROJECTION_DATA);
+    }
+
+    private void startForegroundForMode(boolean hasProjection) {
+        if (Build.VERSION.SDK_INT >= 34) {
+            int type = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE;
+            if (hasProjection) type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION;
+            startForeground(41, notification(), type);
+        } else if (Build.VERSION.SDK_INT >= 29 && hasProjection) {
+            startForeground(41, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+        } else {
+            startForeground(41, notification());
+        }
+    }
+
+    private void startScreenCaptureEngine(int resultCode, Intent projectionData) {
+        try {
+            MediaProjectionManager manager = (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
+            MediaProjection projection = manager.getMediaProjection(resultCode, projectionData);
+            if (projection == null) {
+                screenCaptureFps = "FPS no disponible";
+                return;
+            }
+            screenCaptureMonitor = new ScreenCaptureFpsMonitor(this, projection, fps -> {
+                screenCaptureFps = String.format(Locale.US, "FPS %.0f", fps);
+            }, () -> {
+                screenCaptureMonitor = null;
+                screenCaptureFps = "FPS captura detenida";
+            });
+            screenCaptureMonitor.start();
+        } catch (Exception e) {
+            screenCaptureFps = "FPS captura no disponible";
+            android.util.Log.e("PavoOverlay", "No se pudo iniciar la captura de FPS", e);
+        }
+    }
 
     @Override public void onDestroy() {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("running", false).apply();
         if (worker != null) worker.shutdownNow();
+        if (screenCaptureMonitor != null) {
+            screenCaptureMonitor.stop();
+            screenCaptureMonitor = null;
+        }
         new Thread(FpsReader::stop, "PavoTimestatsStop").start();
         main.removeCallbacksAndMessages(null);
         if (wm != null && view != null) try { wm.removeView(view); } catch (Exception ignored) {}

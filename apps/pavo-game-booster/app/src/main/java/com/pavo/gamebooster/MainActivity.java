@@ -17,6 +17,9 @@ public class MainActivity extends Activity {
     private Button overlayButton;
     private Button rootFpsButton;
     private TextView rootFpsStatus;
+    private static final int REQUEST_SCREEN_CAPTURE = 401;
+    private static final String EXTRA_PROJECTION_RESULT = "pavo_projection_result";
+    private static final String EXTRA_PROJECTION_DATA = "pavo_projection_data";
     private final android.os.Handler handler = new android.os.Handler();
     private final Runnable refresh = new Runnable() {
         @Override public void run() { refreshMetrics(); handler.postDelayed(this, 1500); }
@@ -49,21 +52,16 @@ public class MainActivity extends Activity {
 
         addButton(layout, "CONFIGURAR RESOLUCIÓN Y DPI",
                 () -> startActivity(new Intent(this, DisplayTuningActivity.class)));
-        addButton(layout, "CONTROL TÉRMICO",
-                () -> startActivity(new Intent(this, ThermalGuardActivity.class)));
         overlayButton = new Button(this);
         overlayButton.setOnClickListener(v -> toggleOverlay());
         layout.addView(overlayButton);
         updateOverlayButton();
+        addButton(layout, "CONFIGURAR SUPERPOSICIÓN",
+                () -> startActivity(new Intent(this, OverlaySettingsActivity.class)));
         addButton(layout, "GESTOR DE APLICACIONES",
                 () -> startActivity(new Intent(this, AppManagerActivity.class)));
         addButton(layout, "PERFILES GRÁFICOS POR JUEGO",
                 () -> startActivity(new Intent(this, GameGraphicsActivity.class)));
-        addButton(layout, "DIAGNÓSTICO OPENGL ES Y TEXTURAS",
-                () -> startActivity(new Intent(this, OpenGlDiagnosticsActivity.class)));
-        addButton(layout, "CAPA GLES NATIVA POR JUEGO · ROOT",
-                () -> startActivity(new Intent(this, GlesLayerActivity.class)));
-
         rootFpsButton = new Button(this);
         rootFpsButton.setOnClickListener(v -> toggleFpsRootMode());
         layout.addView(rootFpsButton);
@@ -74,7 +72,6 @@ public class MainActivity extends Activity {
         RootShell.setUseRoot(getSharedPreferences("pavo_overlay", MODE_PRIVATE)
                 .getBoolean("use_root_fps", false));
         updateRootFpsButton();
-        addOverlayOptions(layout);
 
         TextView warning = new TextView(this);
         warning.setText("\nPavo no modifica frecuencias, voltajes ni límites térmicos. Las funciones avanzadas dependen de Android, Root y del fabricante.");
@@ -228,10 +225,39 @@ public class MainActivity extends Activity {
                     Uri.parse("package:" + getPackageName())));
             return;
         }
+        android.content.SharedPreferences prefs = getSharedPreferences("pavo_overlay", MODE_PRIVATE);
+        boolean needsScreenCapture = prefs.getBoolean("show_fps", true) && !RootShell.isRootMode();
+        if (needsScreenCapture) {
+            android.media.projection.MediaProjectionManager manager =
+                    (android.media.projection.MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
+            startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_SCREEN_CAPTURE);
+            return;
+        }
+        launchOverlayService(Activity.RESULT_CANCELED, null);
+    }
+
+    private void launchOverlayService(int resultCode, Intent projectionData) {
         Intent i = new Intent(this, OverlayService.class);
+        if (projectionData != null) {
+            i.putExtra(EXTRA_PROJECTION_RESULT, resultCode);
+            i.putExtra(EXTRA_PROJECTION_DATA, projectionData);
+        }
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
         getSharedPreferences("pavo_overlay", MODE_PRIVATE).edit().putBoolean("running", true).apply();
         updateOverlayButton();
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_SCREEN_CAPTURE) return;
+        if (resultCode == Activity.RESULT_OK && data != null) {
+            launchOverlayService(resultCode, data);
+        } else {
+            android.widget.Toast.makeText(this,
+                    "Sin permiso de captura no se puede medir FPS reales sin ROOT.",
+                    android.widget.Toast.LENGTH_LONG).show();
+            launchOverlayService(Activity.RESULT_CANCELED, null);
+        }
     }
 
     @Override protected void onDestroy() {

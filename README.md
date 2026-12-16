@@ -1,2 +1,0 @@
-# nave
-tp usando acelererometro
