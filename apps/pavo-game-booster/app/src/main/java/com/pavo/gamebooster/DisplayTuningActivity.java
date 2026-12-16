@@ -258,7 +258,8 @@ public class DisplayTuningActivity extends Activity {
 
         // wm reports both Physical and Override values. Read only the physical
         // entries; this also provides a fallback on devices without Display.Mode.
-        String wm = RootShell.runShell("wm size; wm density", 3000);
+        String wm = runDisplayCommand("wm size; wm density", 3000);
+        if (wm == null) wm = RootShell.runShell("wm size; wm density", 3000);
         if (wm != null) {
             Matcher size = Pattern.compile("Physical size:\\s*([0-9]+)x([0-9]+)").matcher(wm);
             if (size.find()) {

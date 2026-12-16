@@ -286,7 +286,6 @@ public class MainActivity extends Activity {
                     Uri.parse("package:" + getPackageName())));
             return;
         }
-        android.content.SharedPreferences prefs = getSharedPreferences("pavo_overlay", MODE_PRIVATE);
         // FPS is sampled through Shizuku (ADB shell) or the explicit global Root mode.
         launchOverlayService();
     }
