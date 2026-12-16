@@ -17,13 +17,13 @@ public final class FpsReader {
 
     public static void start() {
         if (timestatsEnabled) return;
-        String result = RootShell.runShell("dumpsys SurfaceFlinger --timestats -clear -enable", 5000);
+        String result = runCommand("dumpsys SurfaceFlinger --timestats -clear -enable", 5000);
         timestatsEnabled = result != null;
     }
 
     public static void stop() {
         if (!timestatsEnabled) return;
-        RootShell.runShell("dumpsys SurfaceFlinger --timestats -disable", 4000);
+        runCommand("dumpsys SurfaceFlinger --timestats -disable", 4000);
         timestatsEnabled = false;
     }
 
@@ -32,10 +32,10 @@ public final class FpsReader {
         if (now - lastSampleAt < 900) return lastSample;
         lastSampleAt = now;
 
-        String window = RootShell.runShell("dumpsys window windows", 3500);
+        String window = runCommand("dumpsys window windows", 3500);
         String pkg = packageFromFocus(window);
         if (pkg == null) {
-            String activities = RootShell.runShell("dumpsys activity activities", 3500);
+            String activities = runCommand("dumpsys activity activities", 3500);
             pkg = packageFromFocus(activities);
         }
         if (pkg == null) {
@@ -44,7 +44,7 @@ public final class FpsReader {
         }
 
         if (timestatsEnabled) {
-            String stats = RootShell.runShell("dumpsys SurfaceFlinger --timestats -dump", 5000);
+            String stats = runCommand("dumpsys SurfaceFlinger --timestats -dump", 5000);
             String value = parseTimestats(stats, pkg);
             if (value != null) { lastSample = value; return value; }
         }
@@ -80,7 +80,7 @@ public final class FpsReader {
     }
 
     private static String sampleLatency(String pkg) {
-        String list = RootShell.runShell("dumpsys SurfaceFlinger --list", 3500);
+        String list = runCommand("dumpsys SurfaceFlinger --list", 3500);
         if (list == null) return "FPS " + pkg + ": SurfaceFlinger no accesible para esta app";
         String layer = null;
         for (String line : list.split("\n")) {
@@ -90,7 +90,7 @@ public final class FpsReader {
             }
         }
         if (layer == null) return "FPS " + pkg + ": no se encontró una capa medible";
-        String latency = RootShell.runShell("dumpsys SurfaceFlinger --latency " + quote(layer), 3500);
+        String latency = runCommand("dumpsys SurfaceFlinger --latency " + quote(layer), 3500);
         if (latency == null) return "FPS " + pkg + ": lectura de fotogramas no permitida";
         List<Long> times = new ArrayList<>();
         String[] lines = latency.split("\n");
@@ -130,6 +130,14 @@ public final class FpsReader {
             }
         }
         return null;
+    }
+
+    private static String runCommand(String command, long timeoutMs) {
+        if (RootShell.isRootMode()) {
+            String result = RootShell.run(command, timeoutMs);
+            return result;
+        }
+        return RootShell.runShell(command, timeoutMs);
     }
 
     private static String quote(String s) { return "'" + s.replace("'", "'\\''") + "'"; }
