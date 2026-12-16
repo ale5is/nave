@@ -63,13 +63,13 @@ public class OverlayService extends Service {
             if (prefs.getBoolean("show_gpu", true)) appendLine(snapshot, "GPU", DeviceMetrics.gpu());
             if (prefs.getBoolean("show_temperature", false)) appendLine(snapshot, "TEMP", DeviceMetrics.temperature());
             String rendered = snapshot.length() == 0
-                    ? "Overlay sin métricas\\nActiva elementos desde Pavo Game Booster" : snapshot.toString();
+                    ? "Overlay sin métricas\nActiva elementos desde Pavo Game Booster" : snapshot.toString();
             main.post(() -> { if (view != null) view.setText(rendered); });
         }, 1, 1, TimeUnit.SECONDS);
     }
 
     private static void appendLine(StringBuilder target, String label, String value) {
-        if (target.length() > 0) target.append('\\n');
+        if (target.length() > 0) target.append('\n');
         String clean = value == null ? "N/D" : value
                 .replaceFirst("^(RAM|CPU|GPU|Temp máx\\.|Temp|CPU0):\\s*", "");
         target.append(label).append("  ").append(clean);
