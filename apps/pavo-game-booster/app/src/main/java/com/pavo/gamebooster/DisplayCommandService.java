@@ -89,7 +89,7 @@ public final class DisplayCommandService extends IDisplayCommandService.Stub {
 
     // Shizuku's reserved UserService destroy transaction. This is invoked when
     // unbindUserService(..., remove=true) removes Pavo's remote process.
-    @Override protected boolean onTransact(int code, Parcel data, Parcel reply, int flags)
+    @Override public boolean onTransact(int code, Parcel data, Parcel reply, int flags)
             throws RemoteException {
         if (code == 16777115) {
             destroy();
