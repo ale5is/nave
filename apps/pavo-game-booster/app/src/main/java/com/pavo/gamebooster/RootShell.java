@@ -47,7 +47,7 @@ public final class RootShell {
     }
 
     /** A passive status check. It never starts su and never opens a Magisk prompt. */
-    public static boolean isAvailable() { return Boolean.TRUE.equals(rootGranted); }
+    public static boolean isAvailable() { return useRoot && Boolean.TRUE.equals(rootGranted); }
 
     public static String run(String command, long timeoutMs) {
         if (!useRoot || !isAvailable()) return null;
