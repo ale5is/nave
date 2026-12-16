@@ -74,6 +74,7 @@ public class MainActivity extends Activity {
         RootShell.setUseRoot(getSharedPreferences("pavo_overlay", MODE_PRIVATE)
                 .getBoolean("use_root_fps", false));
         updateRootFpsButton();
+        addOverlayOptions(layout);
 
         TextView warning = new TextView(this);
         warning.setText("\nPavo no modifica frecuencias, voltajes ni límites térmicos. Las funciones avanzadas dependen de Android, Root y del fabricante.");
@@ -85,6 +86,42 @@ public class MainActivity extends Activity {
         setContentView(scroll);
         handler.post(refresh);
         showFirstResolutionSetup();
+    }
+
+    private void addOverlayOptions(LinearLayout layout) {
+        TextView heading = new TextView(this);
+        heading.setText("\\nQUÉ MOSTRAR EN EL OVERLAY");
+        heading.setTextColor(0xFFFFFFFF);
+        heading.setTextSize(17);
+        heading.setPadding(0, 16, 0, 4);
+        layout.addView(heading);
+
+        TextView hint = new TextView(this);
+        hint.setText("Activa solo las métricas que quieras ver. Los cambios se guardan automáticamente.");
+        hint.setTextColor(0xFF9FB4CE);
+        hint.setPadding(0, 0, 0, 8);
+        layout.addView(hint);
+
+        android.content.SharedPreferences prefs = getSharedPreferences("pavo_overlay", MODE_PRIVATE);
+        addOverlayOption(layout, prefs, "show_fps", "FPS del juego", true);
+        addOverlayOption(layout, prefs, "show_root_mode", "Indicador ROOT / SIN ROOT", true);
+        addOverlayOption(layout, prefs, "show_ram", "Uso de RAM", true);
+        addOverlayOption(layout, prefs, "show_cpu", "Uso de CPU", true);
+        addOverlayOption(layout, prefs, "show_cpu_frequency", "Frecuencia de CPU", false);
+        addOverlayOption(layout, prefs, "show_gpu", "Uso / frecuencia de GPU", true);
+        addOverlayOption(layout, prefs, "show_temperature", "Temperatura del dispositivo", false);
+    }
+
+    private void addOverlayOption(LinearLayout layout,
+            android.content.SharedPreferences prefs, String key, String label, boolean defaultValue) {
+        android.widget.CheckBox option = new android.widget.CheckBox(this);
+        option.setText(label);
+        option.setTextColor(0xFFEAF2FF);
+        option.setButtonTintList(android.content.res.ColorStateList.valueOf(0xFF63A8FF));
+        option.setChecked(prefs.getBoolean(key, defaultValue));
+        option.setOnCheckedChangeListener((button, checked) ->
+                prefs.edit().putBoolean(key, checked).apply());
+        layout.addView(option);
     }
 
     private void showFirstResolutionSetup() {
