@@ -35,6 +35,8 @@ public class OverlayService extends Service {
     private int downX, downY;
     private boolean moved;
     private float appliedTextSize = -1f;
+    private float appliedResolutionScale = -1f;
+    private int appliedScreenWidth = -1, appliedScreenHeight = -1;
 
     @Override public void onCreate() {
         super.onCreate();
@@ -89,15 +91,36 @@ public class OverlayService extends Service {
         else if ("large".equals(size)) sp = 15f;
         else if ("custom".equals(size)) sp = prefs.getFloat("overlay_custom_sp", 12f);
         else sp = 12f;
-        if (Math.abs(appliedTextSize - sp) < 0.1f) return;
+        DisplayMetrics screen = new DisplayMetrics();
+        if (wm == null) return;
+        wm.getDefaultDisplay().getMetrics(screen);
+        float scale = resolutionScale(screen.widthPixels, screen.heightPixels);
+        if (Math.abs(appliedTextSize - sp) < 0.1f
+                && Math.abs(appliedResolutionScale - scale) < 0.01f
+                && appliedScreenWidth == screen.widthPixels && appliedScreenHeight == screen.heightPixels) return;
         appliedTextSize = sp;
-        int pad = Math.round(sp * 1.15f);
+        appliedResolutionScale = scale;
+        appliedScreenWidth = screen.widthPixels;
+        appliedScreenHeight = screen.heightPixels;
+        float scaledSp = sp * scale;
+        int pad = Math.max(6, Math.round(sp * 1.15f * scale));
         main.post(() -> {
             if (view != null) {
-                view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+                view.setTextSize(TypedValue.COMPLEX_UNIT_SP, scaledSp);
                 view.setPadding(pad, Math.round(pad * 0.85f), pad, Math.round(pad * 0.85f));
+                view.setMaxWidth(Math.max(1, Math.round(screen.widthPixels * 0.42f)));
+                if (params != null && wm != null) {
+                    params.x = Math.min(Math.max(0, params.x), Math.max(0, screen.widthPixels - view.getWidth()));
+                    params.y = Math.min(Math.max(0, params.y), Math.max(0, screen.heightPixels - view.getHeight()));
+                    try { wm.updateViewLayout(view, params); } catch (Exception ignored) {}
+                }
             }
         });
+    }
+
+    private static float resolutionScale(int width, int height) {
+        float factor = Math.min(width, height) / 1080f;
+        return Math.max(0.72f, Math.min(1f, factor));
     }
 
     private static void appendLine(StringBuilder target, String label, String value) {
@@ -188,7 +211,10 @@ public class OverlayService extends Service {
     @Override public void onDestroy() {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("running", false).apply();
         if (worker != null) worker.shutdownNow();
-        new Thread(FpsReader::stop, "PavoTimestatsStop").start();
+        new Thread(() -> {
+            FpsReader.stop();
+            ShizukuCommandClient.disconnect();
+        }, "PavoOverlayShutdown").start();
         main.removeCallbacksAndMessages(null);
         if (wm != null && view != null) try { wm.removeView(view); } catch (Exception ignored) {}
         stopForeground(true);

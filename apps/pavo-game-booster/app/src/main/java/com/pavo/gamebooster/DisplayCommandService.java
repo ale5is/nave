@@ -1,6 +1,7 @@
 package com.pavo.gamebooster;
 
 import android.os.RemoteException;
+import android.os.Parcel;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -14,6 +15,8 @@ public final class DisplayCommandService extends IDisplayCommandService.Stub {
             "wm (?:size|density) (?:reset|[0-9]+(?:x[0-9]+)?)");
     private static final Pattern LATENCY_COMMAND = Pattern.compile(
             "dumpsys SurfaceFlinger --latency '[A-Za-z0-9_./:@#()\\[\\] +,=%-]{1,300}'");
+    private static final Pattern APP_MAINTENANCE_COMMAND = Pattern.compile(
+            "(?:am force-stop --user current|pm clear --user current --cache-only) [A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+");
     private static final String[] FPS_COMMANDS = {
             "dumpsys window windows",
             "dumpsys activity activities",
@@ -27,7 +30,8 @@ public final class DisplayCommandService extends IDisplayCommandService.Stub {
         // This service is deliberately ADB/shell-only. Root remains an explicit,
         // separate choice in DisplayTuningActivity.
         if (android.os.Process.myUid() != 2000 || command == null || command.length() > 512) return null;
-        if (!"wm size; wm density".equals(command) && !isFpsCommand(command)) {
+        if (!"wm size; wm density".equals(command) && !isFpsCommand(command)
+                && !APP_MAINTENANCE_COMMAND.matcher(command).matches()) {
             String[] commands = command.split("&&", -1);
             if (LATENCY_COMMAND.matcher(command).matches()) {
                 // SurfaceFlinger layer names are constrained by the expression above.
@@ -81,6 +85,17 @@ public final class DisplayCommandService extends IDisplayCommandService.Stub {
     private boolean isFpsCommand(String command) {
         for (String allowed : FPS_COMMANDS) if (allowed.equals(command)) return true;
         return false;
+    }
+
+    // Shizuku's reserved UserService destroy transaction. This is invoked when
+    // unbindUserService(..., remove=true) removes Pavo's remote process.
+    @Override protected boolean onTransact(int code, Parcel data, Parcel reply, int flags)
+            throws RemoteException {
+        if (code == 16777115) {
+            destroy();
+            return true;
+        }
+        return super.onTransact(code, data, reply, flags);
     }
 
     @Override public void destroy() {

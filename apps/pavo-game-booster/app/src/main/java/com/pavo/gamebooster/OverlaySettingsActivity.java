@@ -22,6 +22,7 @@ public class OverlaySettingsActivity extends Activity {
     private TextView customLabel;
     private SeekBar customSize;
     private RadioGroup sizes;
+    private float previewScale = 1f;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -81,6 +82,9 @@ public class OverlaySettingsActivity extends Activity {
         preview.setGravity(Gravity.CENTER_VERTICAL);
         preview.setBackgroundColor(0xE6162438);
         preview.setPadding(16, 14, 16, 14);
+        android.util.DisplayMetrics screen = getResources().getDisplayMetrics();
+        previewScale = resolutionScale(screen.widthPixels, screen.heightPixels);
+        preview.setMaxWidth(Math.round(screen.widthPixels * 0.55f));
         LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         previewParams.setMargins(0, 8, 0, 12);
@@ -140,7 +144,28 @@ public class OverlaySettingsActivity extends Activity {
     }
 
     private void updatePreview(float sp) {
-        if (preview != null) preview.setTextSize(sp);
+        if (preview == null) return;
+        preview.setTextSize(sp * previewScale);
+        StringBuilder content = new StringBuilder();
+        addPreviewLine(content, "show_fps", "FPS 60", true);
+        addPreviewLine(content, "show_root_mode", "MODO SIN ROOT", true);
+        addPreviewLine(content, "show_ram", "RAM 4.2 GB", true);
+        addPreviewLine(content, "show_cpu", "CPU 35%", true);
+        addPreviewLine(content, "show_cpu_frequency", "CPU MHz 1800", false);
+        addPreviewLine(content, "show_gpu", "GPU 42%", true);
+        addPreviewLine(content, "show_temperature", "TEMP 42 °C", false);
+        preview.setText(content.length() == 0 ? "Sin métricas visibles" : content.toString());
+    }
+
+    private void addPreviewLine(StringBuilder target, String key, String line, boolean defaultValue) {
+        if (!prefs.getBoolean(key, defaultValue)) return;
+        if (target.length() > 0) target.append('\n');
+        target.append(line);
+    }
+
+    private static float resolutionScale(int width, int height) {
+        float factor = Math.min(width, height) / 1080f;
+        return Math.max(0.72f, Math.min(1f, factor));
     }
 
     private TextView section(String text) {
@@ -158,7 +183,10 @@ public class OverlaySettingsActivity extends Activity {
         c.setTextColor(0xFFEAF2FF);
         c.setButtonTintList(ColorStateList.valueOf(0xFF63A8FF));
         c.setChecked(prefs.getBoolean(key, defaultValue));
-        c.setOnCheckedChangeListener((button, checked) -> prefs.edit().putBoolean(key, checked).apply());
+        c.setOnCheckedChangeListener((button, checked) -> {
+            prefs.edit().putBoolean(key, checked).apply();
+            updatePreview(sizeFor(prefs.getString("overlay_size", "medium")));
+        });
         root.addView(c);
     }
 }

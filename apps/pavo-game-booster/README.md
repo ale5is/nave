@@ -17,6 +17,8 @@ Android nativo Java, API mínima 21, target API 35. Combina monitorización, ges
 - Panel de resolución/densidad: configuración guiada en el primer inicio, campos personalizados, perfiles 100/90/80/75/67/50% calculados desde la resolución base del dispositivo, aplicación conjunta o independiente y restauración del override guardado. Los perfiles conservan proporción y orientación.
 - El panel de resolución utiliza `wm size`/`wm density`. Puede funcionar sin root mediante Shizuku iniciado con ADB/Depuración inalámbrica (UID shell 2000), con permiso concedido a Pavo; también admite el modo Root global opcional. En dispositivos sin root, Shizuku debe reiniciarse después de cada arranque de Android; Android 11+ permite iniciarlo desde Depuración inalámbrica sin PC y Android 6–10 requiere iniciar ADB desde un ordenador. Antes del primer cambio guarda el override anterior y ofrece una confirmación de 20 segundos con reversión automática de mejor esfuerzo. Pulsa Confirmar para conservar el nuevo ajuste; una vez confirmado, Android mantiene el override aunque cierres Pavo o reinicies. Mantén la pantalla abierta y Shizuku activo durante la ventana de confirmación.
 - El botón CONECTAR SHIZUKU de la pantalla principal solicita una sola vez el permiso de Shizuku y mantiene un servicio de comandos compartido para FPS y resolución. Esta integración de Shizuku 13.1.5 requiere Android 7.0/API 24 o superior; Pavo sigue instalándose desde API 21, pero en Android 5/6 el proveedor Shizuku permanece desactivado y esa ruta no está disponible. Debe iniciarse Shizuku en modo ADB/UID 2000; Pavo rechaza la conexión si Shizuku está ejecutándose como Root para que la ruta anunciada como "sin Root" no dependa de privilegios Root.
+- El APK ya incluye las bibliotecas Shizuku API y Provider. No incluye el servidor/administrador privilegiado: en modo sin Root Android exige que el usuario inicie el servicio mediante ADB/Depuración inalámbrica después de cada reinicio. Integrar la interfaz y el asistente de configuración en Pavo puede simplificar el flujo, pero no elimina esa activación privilegiada.
+- La configuración de la superposición actualiza su vista previa al cambiar cualquier métrica y adapta tamaño de texto, relleno y ancho máximo a la resolución lógica actual. La ventana flotante vuelve a limitar su posición cuando cambia la resolución.
 - Perfiles Game Mode por juego si el sistema los admite.
 - Diagnóstico GLES2 y capa GLES experimental para Android 10+.
 
@@ -38,8 +40,10 @@ Root se solicita exclusivamente cuando el usuario activa el botón MODO ROOT DE 
 
 ## Gestor de aplicaciones y cierre
 - Separa las aplicaciones instaladas por el usuario de las aplicaciones del sistema. La selección recomendada solo incluye apps de usuario y excluye Pavo, launcher, teclado y servicios de accesibilidad activos. Los componentes Android esenciales conocidos no se pueden seleccionar en la pestaña Sistema.
-- Con Root intenta `am force-stop`; sin Root puede usar Accesibilidad para abrir Ajustes y pulsar Forzar detención. La automatización depende del fabricante/idioma y omite controles no reconocidos. El cierre de apps instaladas puede interrumpir descargas, reproducción, notificaciones o tareas en curso.
+- Con Root o Shizuku ADB intenta `am force-stop` y después `pm clear --user current --cache-only` para cada paquete. La segunda orden elimina solo la caché de la aplicación, no sus datos privados; el resultado se cuenta por separado porque algunos fabricantes/versiones pueden denegarla. Durante la operación se muestra una pantalla de carga y, al terminar, Pavo vuelve a primer plano. El cierre de apps instaladas puede interrumpir descargas, reproducción, notificaciones o tareas en curso.
+- Si no hay Root ni Shizuku, la alternativa de Accesibilidad recorre Ajustes aplicación por aplicación; no puede ocultar esas pantallas ni borrar caché. Al terminar intenta volver a Pavo.
 - Desde Android 14, una app de terceros no puede finalizar procesos de otras apps mediante killBackgroundProcesses; sin Root/ADB/Shizuku no se garantiza un cierre real.
+- Al apagar el overlay, Pavo detiene el muestreador, desactiva SurfaceFlinger timestats y destruye su proceso UserService de Shizuku. Esto libera el proceso auxiliar propio de Pavo; no detiene el servidor principal de Shizuku, que puede estar siendo usado por otras aplicaciones y debe permanecer bajo control del usuario.
 - La hibernación nativa Android 12+ también puede revocar permisos y borrar caché/artefactos; no equivale a este cierre.
 
 ## Perfiles gráficos por juego
@@ -62,6 +66,8 @@ Root se solicita exclusivamente cuando el usuario activa el botón MODO ROOT DE 
 - No se prometen aumentos de FPS. Una reducción de escala puede mejorar carga GPU en algunos juegos, pero también reducir calidad o causar incompatibilidades.
 
 ## Referencias
+- Shizuku API: https://github.com/RikkaApps/Shizuku-API
+- Shizuku UserService y ciclo de vida: https://github.com/RikkaApps/Shizuku-API#userservice
 - Thermal mitigation Android: https://source.android.com/docs/core/power/thermal-mitigation
 - PowerManager API: https://developer.android.com/reference/android/os/PowerManager
 - PerformanceHintManager API: https://developer.android.com/reference/android/os/PerformanceHintManager

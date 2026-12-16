@@ -79,4 +79,22 @@ public final class ShizukuCommandClient {
             return null;
         }
     }
+
+    /** Stops only Pavo's dedicated UserService process; the Shizuku server stays untouched. */
+    public static synchronized void disconnect() {
+        IDisplayCommandService current = service;
+        service = null;
+        boolean wasBinding = binding;
+        binding = false;
+        boolean removed = false;
+        try {
+            if (args != null && (wasBinding || current != null) && Shizuku.pingBinder()) {
+                Shizuku.unbindUserService(args, connection, true);
+                removed = true;
+            }
+        } catch (Throwable ignored) {}
+        if (!removed && current != null) {
+            try { current.destroy(); } catch (Throwable ignored) {}
+        }
+    }
 }
