@@ -211,8 +211,4 @@ public class DisplayTuningActivity extends Activity {
         if(density.getText().length()==0) density.setText(String.valueOf(dm.densityDpi));
     }
 
-    @Override protected void onDestroy() {
-        safetyHandler.removeCallbacks(rollbackTask);
-        super.onDestroy();
-    }
 }
