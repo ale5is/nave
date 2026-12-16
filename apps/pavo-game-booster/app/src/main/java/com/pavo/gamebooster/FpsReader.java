@@ -29,7 +29,7 @@ public final class FpsReader {
 
     public static synchronized String sample() {
         long now = System.currentTimeMillis();
-        if (now - lastSampleAt < 2500) return lastSample;
+        if (now - lastSampleAt < 900) return lastSample;
         lastSampleAt = now;
 
         String window = RootShell.runShell("dumpsys window windows", 3500);
