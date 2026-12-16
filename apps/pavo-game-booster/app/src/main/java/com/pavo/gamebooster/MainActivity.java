@@ -66,12 +66,14 @@ public class MainActivity extends Activity {
         root.setText("COMPROBAR ROOT");
         root.setOnClickListener(v -> new Thread(() -> {
             boolean granted = RootShell.isAvailable();
-            runOnUiThread(() -> metrics.setText(metrics.getText() + "\nRoot: " + (granted ? "concedido" : "no disponible")));
+            runOnUiThread(() -> metrics.setText(metrics.getText() + "
+Root: " + (granted ? "concedido" : "no disponible")));
         }).start());
         layout.addView(root);
 
         TextView warning = new TextView(this);
-        warning.setText("\nPavo no modifica frecuencias, voltajes ni límites térmicos. Las funciones avanzadas dependen de Android, Root y del fabricante.");
+        warning.setText("
+Pavo no modifica frecuencias, voltajes ni límites térmicos. Las funciones avanzadas dependen de Android, Root y del fabricante.");
         warning.setTextColor(0xFFFFD18A);
         layout.addView(warning);
 
@@ -103,19 +105,51 @@ public class MainActivity extends Activity {
     }
 
     private void refreshMetrics() {
-        metrics.setText(DeviceMetrics.device() + "\n\n" + DeviceMetrics.cpu()
-                + "\n" + DeviceMetrics.frequency() + "\n" + DeviceMetrics.gpu() + "\n" + DeviceMetrics.memory(this)
-                + "\n" + DeviceMetrics.temperature() + "\n\n" + KernelInspector.cpuPolicies());
+        metrics.setText(DeviceMetrics.device() + "
+
+" + DeviceMetrics.cpu()
+                + "
+" + DeviceMetrics.frequency() + "
+" + DeviceMetrics.gpu() + "
+" + DeviceMetrics.memory(this)
+                + "
+" + DeviceMetrics.temperature() + "
+
+" + KernelInspector.cpuPolicies());
     }
 
-    private void toggleOverlay() {\n        android.content.SharedPreferences p = getSharedPreferences("pavo_overlay", MODE_PRIVATE);\n        if (p.getBoolean("running", false)) {\n            stopService(new Intent(this, OverlayService.class));\n            p.edit().putBoolean("running", false).apply();\n        } else {\n            startOverlay();\n        }\n        updateOverlayButton();\n    }\n\n    private void updateOverlayButton() {\n        if (overlayButton == null) return;\n        boolean running = getSharedPreferences("pavo_overlay", MODE_PRIVATE).getBoolean("running", false);\n        overlayButton.setText(running ? "APAGAR MONITOR FPS" : "ENCENDER MONITOR FPS");\n    }\n\n    @Override protected void onResume() {\n        super.onResume();\n        updateOverlayButton();\n    }\n\n    private void startOverlay() {
+    private void toggleOverlay() {
+        android.content.SharedPreferences p = getSharedPreferences("pavo_overlay", MODE_PRIVATE);
+        if (p.getBoolean("running", false)) {
+            stopService(new Intent(this, OverlayService.class));
+            p.edit().putBoolean("running", false).apply();
+        } else {
+            startOverlay();
+        }
+        updateOverlayButton();
+    }
+
+    private void updateOverlayButton() {
+        if (overlayButton == null) return;
+        boolean running = getSharedPreferences("pavo_overlay", MODE_PRIVATE).getBoolean("running", false);
+        overlayButton.setText(running ? "APAGAR MONITOR FPS" : "ENCENDER MONITOR FPS");
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        updateOverlayButton();
+    }
+
+    private void startOverlay() {
         if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
             startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                     Uri.parse("package:" + getPackageName())));
             return;
         }
         Intent i = new Intent(this, OverlayService.class);
-        if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);\n        getSharedPreferences("pavo_overlay", MODE_PRIVATE).edit().putBoolean("running", true).apply();\n        updateOverlayButton();
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+        getSharedPreferences("pavo_overlay", MODE_PRIVATE).edit().putBoolean("running", true).apply();
+        updateOverlayButton();
     }
 
     @Override protected void onDestroy() {
