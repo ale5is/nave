@@ -189,11 +189,10 @@ public class DisplayTuningActivity extends Activity {
 
     private boolean saveOriginal() {
         if(backup.getBoolean("saved",false)) return true;
-        String size=RootShell.run("wm size",4000);
-        String dpi=RootShell.run("wm density",4000);
-        if(size==null||dpi==null){status.setText("No se pudo obtener Root. No se aplicó ningún cambio.");return false;}
-        backup.edit().putBoolean("saved",true).putString("size",overrideValue(size,"size"))
-                .putString("density",overrideValue(dpi,"density")).apply();
+        String current=RootShell.run("wm size; wm density",5000);
+        if(current==null){status.setText("No se pudo obtener Root. No se aplicó ningún cambio.");return false;}
+        backup.edit().putBoolean("saved",true).putString("size",overrideValue(current,"size"))
+                .putString("density",overrideValue(current,"density")).apply();
         return true;
     }
 
