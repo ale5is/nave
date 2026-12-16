@@ -52,9 +52,9 @@ public class OverlayService extends Service {
             String freq = DeviceMetrics.frequency();
             String gpu = DeviceMetrics.gpu();
             String temp = DeviceMetrics.temperature();
-            String snapshot = "PAVO · MANTÉN Y ARRASTRA\n" + fps + "\n" + cpu + "\n" + freq + "\n" + gpu + "\n" + temp;
+            String snapshot = "PAVO · FPS EN VIVO · MANTÉN Y ARRASTRA\n" + fps + "\n" + cpu + "\n" + freq + "\n" + gpu + "\n" + temp;
             main.post(() -> { if (view != null) view.setText(snapshot); });
-        }, 1, 5, TimeUnit.SECONDS);
+        }, 1, 1, TimeUnit.SECONDS);
     }
 
     private void showOverlay() {
