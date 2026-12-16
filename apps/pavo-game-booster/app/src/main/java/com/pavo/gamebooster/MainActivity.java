@@ -15,8 +15,8 @@ import android.widget.TextView;
 public class MainActivity extends Activity {
     private TextView metrics;
     private Button overlayButton;
-    private Button rootFpsButton;
-    private TextView rootFpsStatus;
+    private Button rootModeButton;
+    private TextView rootModeStatus;
 
     private static final int REQUEST_SCREEN_CAPTURE = 401;
     private static final String EXTRA_PROJECTION_RESULT = "pavo_projection_result";
@@ -55,6 +55,21 @@ public class MainActivity extends Activity {
         metrics.setPadding(0, 18, 0, 18);
         layout.addView(metrics);
 
+        rootModeButton = new Button(this);
+        rootModeButton.setOnClickListener(v -> toggleAppRootMode());
+        layout.addView(rootModeButton);
+        rootModeStatus = new TextView(this);
+        rootModeStatus.setTextColor(0xFF9FB4CE);
+        rootModeStatus.setPadding(4, 2, 4, 12);
+        layout.addView(rootModeStatus);
+
+        // Root is opt-in per app session. No screen or feature may request su
+        // implicitly; only the button above can ask Magisk for authorization.
+        RootShell.setUseRoot(false);
+        getSharedPreferences("pavo_overlay", MODE_PRIVATE).edit()
+                .putBoolean("use_root_app", false).apply();
+        updateRootModeButton();
+
         addButton(layout, "CONFIGURAR RESOLUCIÓN Y DPI",
                 () -> startActivity(new Intent(this, DisplayTuningActivity.class)));
 
@@ -69,18 +84,6 @@ public class MainActivity extends Activity {
                 () -> startActivity(new Intent(this, AppManagerActivity.class)));
         addButton(layout, "PERFILES GRÁFICOS POR JUEGO",
                 () -> startActivity(new Intent(this, GameGraphicsActivity.class)));
-
-        rootFpsButton = new Button(this);
-        rootFpsButton.setOnClickListener(v -> toggleFpsRootMode());
-        layout.addView(rootFpsButton);
-        rootFpsStatus = new TextView(this);
-        rootFpsStatus.setTextColor(0xFF9FB4CE);
-        rootFpsStatus.setPadding(4, 2, 4, 12);
-        layout.addView(rootFpsStatus);
-
-        RootShell.setUseRoot(getSharedPreferences("pavo_overlay", MODE_PRIVATE)
-                .getBoolean("use_root_fps", false));
-        updateRootFpsButton();
 
         TextView warning = new TextView(this);
         warning.setText("\nPavo no modifica frecuencias, voltajes ni límites térmicos. Las funciones avanzadas dependen de Android, Root y del fabricante.");
@@ -100,7 +103,7 @@ public class MainActivity extends Activity {
         prefs.edit().putBoolean("first_setup_seen", true).apply();
         new AlertDialog.Builder(this)
                 .setTitle("Configura tu pantalla")
-                .setMessage("Puedes elegir un perfil adaptado al tamaño de tu celular o introducir resolución y DPI personalizados. Esta opción requiere Root para aplicar cambios.")
+                .setMessage("Puedes cambiar resolución y DPI con Shizuku (ADB, sin root) o activar el modo Root desde el botón principal de Pavo.")
                 .setNegativeButton("MÁS TARDE", null)
                 .setPositiveButton("CONFIGURAR", (d, w) ->
                         startActivity(new Intent(this, DisplayTuningActivity.class)))
@@ -138,36 +141,38 @@ public class MainActivity extends Activity {
         overlayButton.setText(running ? "APAGAR MONITOR FPS" : "ENCENDER MONITOR FPS");
     }
 
-    private void toggleFpsRootMode() {
+    private void toggleAppRootMode() {
         android.content.SharedPreferences prefs = getSharedPreferences("pavo_overlay", MODE_PRIVATE);
         if (RootShell.isRootMode()) {
+            // Disable SurfaceFlinger timestats while the authorized root session
+            // is still available, then close that session for every feature.
+            FpsReader.stop();
             RootShell.setUseRoot(false);
-            prefs.edit().putBoolean("use_root_fps", false).apply();
-            updateRootFpsButton();
+            prefs.edit().putBoolean("use_root_app", false).apply();
+            updateRootModeButton();
             restartOverlayIfRunning();
-            android.widget.Toast.makeText(this, "Medidor en modo SIN ROOT", android.widget.Toast.LENGTH_SHORT).show();
+            android.widget.Toast.makeText(this, "Modo Root desactivado para toda la aplicación", android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
-        rootFpsButton.setEnabled(false);
-        rootFpsButton.setText("SOLICITANDO ROOT A MAGISK…");
-        RootShell.retryRootAuthorization();
+        rootModeButton.setEnabled(false);
+        rootModeButton.setText("SOLICITANDO AUTORIZACIÓN A MAGISK…");
         new Thread(() -> {
-            boolean granted = RootShell.isAvailable();
+            boolean granted = RootShell.requestRootAuthorization();
             runOnUiThread(() -> {
-                rootFpsButton.setEnabled(true);
+                rootModeButton.setEnabled(true);
                 if (granted) {
                     RootShell.setUseRoot(true);
-                    prefs.edit().putBoolean("use_root_fps", true).apply();
+                    prefs.edit().putBoolean("use_root_app", true).apply();
                     restartOverlayIfRunning();
-                    android.widget.Toast.makeText(this, "Root concedido: medidor en modo ROOT", android.widget.Toast.LENGTH_LONG).show();
+                    android.widget.Toast.makeText(this, "Root activado para Pavo Game Booster", android.widget.Toast.LENGTH_LONG).show();
                 } else {
                     RootShell.setUseRoot(false);
-                    prefs.edit().putBoolean("use_root_fps", false).apply();
-                    android.widget.Toast.makeText(this, "Magisk no concedió root. Sigue disponible el modo SIN ROOT.", android.widget.Toast.LENGTH_LONG).show();
+                    prefs.edit().putBoolean("use_root_app", false).apply();
+                    android.widget.Toast.makeText(this, "Magisk no concedió Root. La aplicación sigue en modo normal.", android.widget.Toast.LENGTH_LONG).show();
                 }
-                updateRootFpsButton();
+                updateRootModeButton();
             });
-        }, "PavoRootAuthorization").start();
+        }, "PavoAppRootAuthorization").start();
     }
 
     private void restartOverlayIfRunning() {
@@ -178,21 +183,21 @@ public class MainActivity extends Activity {
         handler.postDelayed(this::startOverlay, 400);
     }
 
-    private void updateRootFpsButton() {
-        if (rootFpsButton == null) return;
+    private void updateRootModeButton() {
+        if (rootModeButton == null) return;
         boolean enabled = RootShell.isRootMode();
-        rootFpsButton.setText(enabled ? "DESACTIVAR ROOT · PROBAR SIN ROOT" : "ACTIVAR ROOT · PROBAR CON MAGISK");
-        if (rootFpsStatus != null) {
-            rootFpsStatus.setText(enabled
-                    ? "Modo de medición: ROOT (su / Magisk)"
-                    : "Modo de medición: SIN ROOT (captura de pantalla)");
+        rootModeButton.setText(enabled ? "DESACTIVAR MODO ROOT DE PAVO" : "ACTIVAR MODO ROOT DE PAVO");
+        if (rootModeStatus != null) {
+            rootModeStatus.setText(enabled
+                    ? "Root activado globalmente: las funciones compatibles pueden usar Magisk."
+                    : "Root desactivado: ninguna sección solicitará permisos Root. Usa Shizuku/ADB donde esté disponible.");
         }
     }
 
     @Override protected void onResume() {
         super.onResume();
         updateOverlayButton();
-        updateRootFpsButton();
+        updateRootModeButton();
     }
 
     private void startOverlay() {

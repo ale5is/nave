@@ -19,7 +19,12 @@ public final class RootShell {
 
     private RootShell() {}
 
-    public static void setUseRoot(boolean enabled) { useRoot = enabled; }
+    public static void setUseRoot(boolean enabled) {
+        useRoot = enabled && Boolean.TRUE.equals(rootGranted);
+        if (!useRoot) {
+            synchronized (ROOT_SESSION_LOCK) { closeRootSessionLocked(); }
+        }
+    }
     public static boolean isRootMode() { return useRoot; }
 
     // An explicit user retry may ask Magisk again after a previous denial.
@@ -30,22 +35,22 @@ public final class RootShell {
         }
     }
 
-    public static boolean isAvailable() {
-        if (rootGranted != null) return rootGranted;
-        synchronized (RootShell.class) {
-            if (rootGranted == null) {
-                String result = execute("id", 15000, true);
-                rootGranted = result != null && result.contains("uid=0");
-                if (!rootGranted) {
-                    synchronized (ROOT_SESSION_LOCK) { closeRootSessionLocked(); }
-                }
-            }
-            return rootGranted;
+    /** Requests Magisk only when called by the explicit app-wide Root toggle. */
+    public static boolean requestRootAuthorization() {
+        retryRootAuthorization();
+        String result = execute("id", 15000, true);
+        rootGranted = result != null && result.contains("uid=0");
+        if (!rootGranted) {
+            synchronized (ROOT_SESSION_LOCK) { closeRootSessionLocked(); }
         }
+        return rootGranted;
     }
 
+    /** A passive status check. It never starts su and never opens a Magisk prompt. */
+    public static boolean isAvailable() { return Boolean.TRUE.equals(rootGranted); }
+
     public static String run(String command, long timeoutMs) {
-        if (!isAvailable()) return null;
+        if (!useRoot || !isAvailable()) return null;
         return execute(command, timeoutMs, true);
     }
 

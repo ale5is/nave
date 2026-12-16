@@ -1,8 +1,14 @@
 package com.pavo.gamebooster;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.content.ServiceConnection;
+import android.content.pm.PackageManager;
 import android.os.Bundle;
+import android.os.IBinder;
+import android.os.RemoteException;
+import android.net.Uri;
 import android.util.DisplayMetrics;
 import android.view.Display;
 import android.view.WindowManager;
@@ -13,11 +19,41 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import rikka.shizuku.Shizuku;
 
 public class DisplayTuningActivity extends Activity {
     private EditText width, height, density;
     private TextView info, status;
+    private Button shizukuButton;
     private android.content.SharedPreferences prefs, backup;
+    private IDisplayCommandService shizukuService;
+    private boolean shizukuBound;
+    private Shizuku.UserServiceArgs shizukuArgs;
+    private static final int SHIZUKU_PERMISSION_REQUEST = 7301;
+    private final Shizuku.OnBinderReceivedListener binderReceived = this::onShizukuBinderReceived;
+    private final Shizuku.OnBinderDeadListener binderDead = () -> {
+        shizukuService = null;
+        shizukuBound = false;
+        updateShizukuButton();
+    };
+    private final Shizuku.OnRequestPermissionResultListener permissionResult = (requestCode, grantResult) -> {
+        if (requestCode != SHIZUKU_PERMISSION_REQUEST) return;
+        if (grantResult == PackageManager.PERMISSION_GRANTED) bindShizukuService();
+        else status.setText("Shizuku no concedió permiso. No se modificó la pantalla.");
+    };
+    private final ServiceConnection shizukuConnection = new ServiceConnection() {
+        @Override public void onServiceConnected(ComponentName name, IBinder binder) {
+            shizukuService = IDisplayCommandService.Stub.asInterface(binder);
+            updateShizukuButton();
+            status.setText("Shizuku conectado en modo ADB (UID 2000). Ya puedes aplicar resolución sin root.");
+        }
+        @Override public void onServiceDisconnected(ComponentName name) {
+            shizukuService = null;
+            shizukuBound = false;
+            updateShizukuButton();
+            status.setText("Se perdió la conexión con Shizuku. Vuelve a conectarlo antes de aplicar cambios.");
+        }
+    };
     private final android.os.Handler safetyHandler = new android.os.Handler();
     private final Runnable rollbackTask = () -> {
         // A saved manual backup is not necessarily an unconfirmed change.
@@ -53,6 +89,15 @@ public class DisplayTuningActivity extends Activity {
         status.setTextColor(0xFFFFD18A);
         status.setPadding(0,4,0,12);
         root.addView(status);
+
+        shizukuButton = new Button(this);
+        shizukuButton.setText("CONECTAR SHIZUKU · SIN ROOT");
+        shizukuButton.setOnClickListener(v -> connectShizuku());
+        root.addView(shizukuButton);
+        TextView accessHint = text(12);
+        accessHint.setText("Sin root: instala Shizuku y concede permiso a Pavo. En Android 11 o superior puedes iniciarlo desde Depuración inalámbrica sin PC; en Android 6–10 necesitas iniciar ADB desde un ordenador. Debes iniciar Shizuku otra vez después de reiniciar Android. Alternativamente, activa MODO ROOT DE PAVO en la pantalla principal.");
+        accessHint.setPadding(0,0,0,12);
+        root.addView(accessHint);
 
         TextView profilesTitle = text(17);
         profilesTitle.setText("PERFILES ADAPTADOS A TU PANTALLA");
@@ -91,15 +136,110 @@ public class DisplayTuningActivity extends Activity {
         addButton(root,"VOLVER A RESOLUCIÓN FÍSICA",v -> resetPhysical());
 
         TextView note = text(13);
-        note.setText("\nRequiere Root (su). Android guarda el tamaño aplicado incluso al cerrar Pavo o reiniciar el teléfono. Después de aplicar, tienes 20 segundos para confirmar; si no confirmas, Pavo intentará volver al ajuste anterior. Mantén esta pantalla abierta durante esos 20 segundos.");
+        note.setText("\nPuedes aplicar sin root usando Shizuku iniciado en modo ADB, o con el modo Root global de Pavo. Android guarda el tamaño aplicado incluso al cerrar Pavo o reiniciar el teléfono. Después de aplicar, tienes 20 segundos para confirmar; si no confirmas, Pavo intentará volver al ajuste anterior. Mantén esta pantalla abierta y Shizuku activo durante esos 20 segundos.");
         note.setTextColor(0xFFFFD18A);
         note.setPadding(0,14,0,0);
         root.addView(note);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(root);
         setContentView(scroll);
+        shizukuArgs = new Shizuku.UserServiceArgs(
+                new ComponentName(getPackageName(), DisplayCommandService.class.getName()))
+                .daemon(false).processNameSuffix("display-command")
+                .debuggable(BuildConfig.DEBUG).version(BuildConfig.VERSION_CODE);
+        Shizuku.addBinderReceivedListenerSticky(binderReceived);
+        Shizuku.addBinderDeadListener(binderDead);
+        Shizuku.addRequestPermissionResultListener(permissionResult);
+        updateShizukuButton();
         loadBaseline();
         showCurrent();
+    }
+
+    private void connectShizuku() {
+        if (android.os.Build.VERSION.SDK_INT < 23) {
+            status.setText("Shizuku requiere Android 6.0/API 23 o superior.");
+            return;
+        }
+        try {
+            if (!Shizuku.pingBinder()) {
+                Intent launch = getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");
+                if (launch != null) startActivity(launch);
+                else startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/")));
+                status.setText("Abre Shizuku, inicia el servicio con Depuración inalámbrica y vuelve aquí para conectar.");
+                return;
+            }
+            if (Shizuku.isPreV11()) {
+                status.setText("Esta versión de Shizuku es demasiado antigua. Actualízala para usar el modo sin root.");
+                return;
+            }
+            if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+                Shizuku.requestPermission(SHIZUKU_PERMISSION_REQUEST);
+                status.setText("Esperando que concedas permiso a Pavo desde Shizuku…");
+                return;
+            }
+            bindShizukuService();
+        } catch (Throwable error) {
+            status.setText("No se pudo conectar con Shizuku: " + error.getClass().getSimpleName());
+        }
+    }
+
+    private void onShizukuBinderReceived() {
+        updateShizukuButton();
+        status.setText("Shizuku está activo. Pulsa CONECTAR para autorizar el modo ADB sin root.");
+    }
+
+    private void bindShizukuService() {
+        try {
+            if (Shizuku.getUid() != 2000) {
+                status.setText("Shizuku está ejecutándose como Root. Para este modo sin root, reinícialo desde Depuración inalámbrica (UID shell 2000).");
+                return;
+            }
+            if (shizukuService != null) {
+                updateShizukuButton();
+                status.setText("Shizuku ya está conectado en modo ADB sin root.");
+                return;
+            }
+            if (!shizukuBound) {
+                shizukuBound = true;
+                Shizuku.bindUserService(shizukuArgs, shizukuConnection);
+                status.setText("Conectando el servicio de comandos de pantalla…");
+            }
+        } catch (Throwable error) {
+            shizukuBound = false;
+            status.setText("No se pudo iniciar el servicio Shizuku: " + error.getClass().getSimpleName());
+        }
+    }
+
+    private void updateShizukuButton() {
+        if (shizukuButton == null) return;
+        shizukuButton.setText(shizukuService != null
+                ? "SHIZUKU CONECTADO · ADB SIN ROOT"
+                : "CONECTAR SHIZUKU · SIN ROOT");
+        shizukuButton.setEnabled(shizukuService == null);
+    }
+
+    private String runDisplayCommand(String command, long timeoutMs) {
+        if (RootShell.isRootMode()) return RootShell.run(command, timeoutMs);
+        IDisplayCommandService service = shizukuService;
+        if (service == null) return null;
+        try {
+            if (!Shizuku.pingBinder() || Shizuku.getUid() != 2000
+                    || Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) return null;
+            return service.execute(command, timeoutMs);
+        } catch (RemoteException | RuntimeException error) {
+            return null;
+        }
+    }
+
+    @Override protected void onDestroy() {
+        Shizuku.removeBinderReceivedListener(binderReceived);
+        Shizuku.removeBinderDeadListener(binderDead);
+        Shizuku.removeRequestPermissionResultListener(permissionResult);
+        if (shizukuBound) {
+            try { Shizuku.unbindUserService(shizukuArgs, shizukuConnection, true); }
+            catch (Throwable ignored) { }
+        }
+        super.onDestroy();
     }
 
     private TextView text(int size) {
@@ -211,18 +351,17 @@ public class DisplayTuningActivity extends Activity {
 
     private void apply() {
         if (!validSize() || !validDensity()) return;
-        if (!saveOriginal()) return;
-        execute("wm size " + value(width) + "x" + value(height) + " && wm density " + value(density), false);
+        execute("wm size " + value(width) + "x" + value(height) + " && wm density " + value(density), false, true);
     }
 
     private void applySize() {
-        if (!validSize() || !saveOriginal()) return;
-        execute("wm size " + value(width) + "x" + value(height), false);
+        if (!validSize()) return;
+        execute("wm size " + value(width) + "x" + value(height), false, true);
     }
 
     private void applyDensity() {
-        if (!validDensity() || !saveOriginal()) return;
-        execute("wm density " + value(density), false);
+        if (!validDensity()) return;
+        execute("wm density " + value(density), false, true);
     }
 
     private boolean validSize() {
@@ -242,21 +381,6 @@ public class DisplayTuningActivity extends Activity {
     }
     private String value(EditText e){return e.getText().toString().trim();}
 
-    private boolean saveOriginal() {
-        // Keep the original snapshot while a change is awaiting confirmation.
-        // Once confirmed, the next apply must snapshot the then-current values,
-        // not reuse the stale backup from the previous resolution change.
-        if (backup.getBoolean("saved", false)
-                && backup.getBoolean("pending_confirmation", false)) return true;
-        String current=RootShell.run("wm size; wm density",5000);
-        if(current==null){status.setText("No se pudo obtener Root. No se aplicó ningún cambio.");return false;}
-        // Do not arm rollback until the requested wm command succeeds.
-        backup.edit().putBoolean("saved",true).putBoolean("pending_confirmation",false)
-                .putString("size",overrideValue(current,"size"))
-                .putString("density",overrideValue(current,"density")).apply();
-        return true;
-    }
-
     private String overrideValue(String dump,String type) {
         Matcher m=Pattern.compile("Override " + type + ":\\s*([0-9]+(?:x[0-9]+)?)").matcher(dump);
         return m.find()?m.group(1):"reset";
@@ -265,12 +389,11 @@ public class DisplayTuningActivity extends Activity {
     private void restore() {
         if(!backup.getBoolean("saved",false)){status.setText("No hay valores guardados.");return;}
         String s=backup.getString("size","reset"), d=backup.getString("density","reset");
-        execute("wm size " + safe(s) + " && wm density " + safe(d), true);
+        execute("wm size " + safe(s) + " && wm density " + safe(d), true, false);
     }
 
     private void resetPhysical() {
-        if (!saveOriginal()) return;
-        execute("wm size reset && wm density reset", true);
+        execute("wm size reset && wm density reset", false, true);
     }
 
     private String safe(String value) {
@@ -278,13 +401,26 @@ public class DisplayTuningActivity extends Activity {
         return value.matches("[0-9]+(?:x[0-9]+)?")?value:"reset";
     }
 
-    private void execute(String command, boolean clearBackupOnSuccess) {
+    private void execute(String command, boolean clearBackupOnSuccess, boolean captureBackup) {
         status.setText("Aplicando cambios…");
         new Thread(() -> {
-            String result=RootShell.run(command,9000);
+            // Snapshot the existing override before changing anything. Keep an
+            // unconfirmed snapshot across repeated applies so rollback remains safe.
+            if (captureBackup && !(backup.getBoolean("saved", false)
+                    && backup.getBoolean("pending_confirmation", false))) {
+                String current = runDisplayCommand("wm size; wm density", 5000);
+                if (current == null) {
+                    runOnUiThread(() -> status.setText("No hay acceso para cambiar la pantalla. Conecta Shizuku en modo ADB sin root o activa MODO ROOT DE PAVO en la pantalla principal. No se modificó nada."));
+                    return;
+                }
+                backup.edit().putBoolean("saved", true).putBoolean("pending_confirmation", false)
+                        .putString("size", overrideValue(current, "size"))
+                        .putString("density", overrideValue(current, "density")).apply();
+            }
+            String result=runDisplayCommand(command,9000);
             runOnUiThread(() -> {
                 if (result == null) {
-                    status.setText("No se pudo aplicar. Se conservó el respaldo anterior.");
+                    status.setText("No se pudo aplicar. Comprueba que Shizuku siga activo y autorizado, o activa MODO ROOT DE PAVO. Se conservó el respaldo anterior.");
                 } else {
                     if (clearBackupOnSuccess) {
                         safetyHandler.removeCallbacks(rollbackTask);

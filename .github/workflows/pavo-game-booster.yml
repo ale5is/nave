@@ -4,6 +4,10 @@ on:
   push:
     branches:
       - resolution-control
+      - 'feature/**'
+  pull_request:
+    branches:
+      - resolution-control
   workflow_dispatch:
 
 permissions:

@@ -3,6 +3,7 @@ plugins { id 'com.android.application' }
 android {
     namespace 'com.pavo.gamebooster'
     compileSdk 35
+    buildFeatures { aidl true }
 
     defaultConfig {
         applicationId 'com.pavo.gamebooster'
@@ -24,4 +25,9 @@ android {
         debug { applicationIdSuffix '.debug'; versionNameSuffix '-debug' }
         release { minifyEnabled false }
     }
+}
+
+dependencies {
+    implementation 'dev.rikka.shizuku:api:13.1.5'
+    implementation 'dev.rikka.shizuku:provider:13.1.5'
 }

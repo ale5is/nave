@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries>
+        <package android:name="moe.shizuku.privileged.api"/>
+    </queries>
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
@@ -8,6 +11,10 @@
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES"/>
     <application android:allowBackup="false" android:multiArch="true" android:label="Pavo Game Booster"
         android:theme="@android:style/Theme.Material.NoActionBar">
+        <provider android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:multiprocess="false" android:enabled="true" android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"/>
         <activity android:name=".AppManagerActivity" android:exported="false"/>
         <activity android:name=".GameGraphicsActivity" android:exported="false"/>
         <activity android:name=".OpenGlDiagnosticsActivity" android:exported="false"/>
