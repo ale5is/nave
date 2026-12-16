@@ -72,11 +72,15 @@ public class DisplayTuningActivity extends Activity {
         root.addView(status);
 
         shizukuButton = new Button(this);
-        shizukuButton.setText("CONECTAR SHIZUKU · SIN ROOT");
+        shizukuButton.setText(AdbCompat.isSupported()
+                ? "CONFIGURAR ADB INTEGRADO · SIN APP EXTRA"
+                : "CONECTAR SHIZUKU · SIN ROOT");
         shizukuButton.setOnClickListener(v -> connectShizuku());
         root.addView(shizukuButton);
         TextView accessHint = text(12);
-        accessHint.setText("Sin root: instala Shizuku y concede permiso a Pavo. En Android 11 o superior puedes iniciarlo desde Depuración inalámbrica sin PC; en Android 6–10 necesitas iniciar ADB desde un ordenador. Debes iniciar Shizuku otra vez después de reiniciar Android. Alternativamente, activa MODO ROOT DE PAVO en la pantalla principal.");
+        accessHint.setText(AdbCompat.isSupported()
+                ? "Sin Root y sin instalar otra app: Pavo incluye su propio cliente ADB. Empareja una vez desde Depuración inalámbrica y vuelve a conectar con el puerto actual después de reiniciar o reactivar esa función. En Android 7–10 puedes usar Shizuku iniciado desde un ordenador. Alternativamente, activa MODO ROOT DE PAVO."
+                : "Sin Root: en Android 7–10 puedes usar Shizuku iniciado desde un ordenador. En Android 5/6 solo está disponible el modo Root global. Alternativamente, activa MODO ROOT DE PAVO.");
         accessHint.setPadding(0,0,0,12);
         root.addView(accessHint);
 
@@ -117,7 +121,7 @@ public class DisplayTuningActivity extends Activity {
         addButton(root,"VOLVER A RESOLUCIÓN FÍSICA",v -> resetPhysical());
 
         TextView note = text(13);
-        note.setText("\nPuedes aplicar sin root usando Shizuku iniciado en modo ADB, o con el modo Root global de Pavo. Android guarda el tamaño aplicado incluso al cerrar Pavo o reiniciar el teléfono. Después de aplicar, tienes 20 segundos para confirmar; si no confirmas, Pavo intentará volver al ajuste anterior. Mantén esta pantalla abierta y Shizuku activo durante esos 20 segundos.");
+        note.setText("\nPuedes aplicar sin Root con el ADB integrado de Pavo en Android 11+, con Shizuku en Android 7–10, o con el modo Root global. Android guarda el tamaño aplicado incluso al cerrar Pavo o reiniciar el teléfono. Después de aplicar, tienes 20 segundos para confirmar; si no confirmas, Pavo intentará volver al ajuste anterior. Mantén la conexión ADB/Shizuku activa durante esos 20 segundos.");
         note.setTextColor(0xFFFFD18A);
         note.setPadding(0,14,0,0);
         root.addView(note);
@@ -135,6 +139,10 @@ public class DisplayTuningActivity extends Activity {
     }
 
     private void connectShizuku() {
+        if (AdbCompat.isSupported()) {
+            startActivity(new Intent(this, AdbSetupActivity.class));
+            return;
+        }
         if (android.os.Build.VERSION.SDK_INT < 24) {
             status.setText("Esta integración de Shizuku requiere Android 7.0/API 24 o superior. En versiones anteriores puedes usar el modo Root global.");
             return;
@@ -182,10 +190,10 @@ public class DisplayTuningActivity extends Activity {
 
     private void updateShizukuButton() {
         if (shizukuButton == null) return;
-        shizukuButton.setText(ShizukuCommandClient.isConnected()
-                ? "SHIZUKU CONECTADO · ADB SIN ROOT"
-                : "CONECTAR SHIZUKU · SIN ROOT");
-        shizukuButton.setEnabled(!ShizukuCommandClient.isConnected());
+        shizukuButton.setText(AdbCompat.isSupported()
+                ? (AdbCompat.isConnected() ? "ADB INTEGRADO CONECTADO · UID 2000" : "CONFIGURAR ADB INTEGRADO · SIN APP EXTRA")
+                : (ShizukuCommandClient.isConnected() ? "SHIZUKU CONECTADO · ADB SIN ROOT" : "CONECTAR SHIZUKU · SIN ROOT"));
+        shizukuButton.setEnabled(true);
     }
 
     private String runDisplayCommand(String command, long timeoutMs) {
@@ -200,6 +208,11 @@ public class DisplayTuningActivity extends Activity {
             Shizuku.removeRequestPermissionResultListener(permissionResult);
         }
         super.onDestroy();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        updateShizukuButton();
     }
 
     private TextView text(int size) {

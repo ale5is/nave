@@ -113,7 +113,7 @@ public class MainActivity extends Activity {
                 () -> startActivity(new Intent(this, GameGraphicsActivity.class)));
 
         TextView warning = new TextView(this);
-        warning.setText("\nPavo no modifica frecuencias, voltajes ni límites térmicos. FPS y resolución admiten Shizuku sin Root; otras funciones avanzadas dependen de Android, Root y del fabricante.");
+        warning.setText("\nPavo no modifica frecuencias, voltajes ni límites térmicos. FPS y resolución usan ADB integrado en Android 11+ o Shizuku en Android 7–10, sin Root; otras funciones avanzadas dependen de Android, Root y del fabricante.");
         warning.setTextColor(0xFFFFD18A);
         layout.addView(warning);
 
@@ -136,7 +136,9 @@ public class MainActivity extends Activity {
         prefs.edit().putBoolean("first_setup_seen", true).apply();
         new AlertDialog.Builder(this)
                 .setTitle("Configura tu pantalla")
-                .setMessage("Puedes cambiar resolución y DPI con Shizuku (ADB, sin root) o activar el modo Root desde el botón principal de Pavo.")
+                .setMessage(AdbCompat.isSupported()
+                        ? "Puedes cambiar resolución y DPI con el ADB integrado de Pavo, sin instalar otra app ni activar Root. Solo debes emparejar una vez desde Depuración inalámbrica."
+                        : "Puedes cambiar resolución y DPI con Shizuku (ADB, sin Root) o activar el modo Root desde el botón principal de Pavo.")
                 .setNegativeButton("MÁS TARDE", null)
                 .setPositiveButton("CONFIGURAR", (d, w) ->
                         startActivity(new Intent(this, DisplayTuningActivity.class)))
@@ -229,6 +231,10 @@ public class MainActivity extends Activity {
 
     private void connectShizuku() {
         try {
+            if (AdbCompat.isSupported()) {
+                startActivity(new Intent(this, AdbSetupActivity.class));
+                return;
+            }
             if (Build.VERSION.SDK_INT < 24) {
                 android.widget.Toast.makeText(this, "Esta integración de Shizuku requiere Android 7.0 o superior. En versiones anteriores Pavo sigue disponible, pero FPS sin Root no se activa.", android.widget.Toast.LENGTH_LONG).show();
                 return;
@@ -270,9 +276,15 @@ public class MainActivity extends Activity {
 
     private void updateShizukuButton() {
         if (shizukuButton == null) return;
-        shizukuButton.setText(ShizukuCommandClient.isConnected()
-                ? "SHIZUKU CONECTADO · FPS Y RESOLUCIÓN SIN ROOT"
-                : "CONECTAR SHIZUKU · SIN ROOT");
+        if (AdbCompat.isSupported()) {
+            shizukuButton.setText(AdbCompat.isConnected()
+                    ? "ADB INTEGRADO CONECTADO · SIN ROOT"
+                    : "CONFIGURAR ADB INTEGRADO · SIN APP EXTRA");
+        } else {
+            shizukuButton.setText(ShizukuCommandClient.isConnected()
+                    ? "SHIZUKU CONECTADO · FPS Y RESOLUCIÓN SIN ROOT"
+                    : "CONECTAR SHIZUKU · SIN ROOT");
+        }
     }
 
     @Override protected void onResume() {

@@ -1,5 +1,10 @@
 Third-party notices
 
+Kadb 2.1.5
+Source: https://github.com/flyfishxu/Kadb/tree/2.1.5
+License: Apache License 2.0. The full license text is included in LICENSES/Apache-2.0-Kadb.txt.
+Pavo uses the published Kadb library as an ADB wireless-debugging client; no Kadb source files are modified or copied into this project.
+
 AndroidFPSMeter
 Source: https://github.com/subhobhai943/AndroidFPSMeter
 Copyright (c) 2025 Subhobhai

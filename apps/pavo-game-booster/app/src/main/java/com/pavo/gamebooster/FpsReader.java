@@ -37,7 +37,9 @@ public final class FpsReader {
         lastSampleAt = now;
 
         if (!RootShell.isRootMode() && !ShizukuCommandClient.isConnected()) {
-            lastSample = "FPS: conecta Shizuku en Pavo (sin Root)";
+            lastSample = AdbCompat.isSupported()
+                    ? "FPS: conecta ADB integrado en Pavo (sin Root)"
+                    : "FPS: conecta Shizuku en Pavo (sin Root)";
             return lastSample;
         }
 

@@ -45,7 +45,7 @@ public class OverlayService extends Service {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("running", true).apply();
         // Reuse a permission already granted from the main screen. This call
         // never opens Shizuku's permission UI or asks Magisk for Root.
-        ShizukuCommandClient.connect(this);
+        if (!AdbCompat.isSupported()) ShizukuCommandClient.connect(this);
         showOverlay();
         startSampling();
     }
@@ -57,6 +57,8 @@ public class OverlayService extends Service {
             StringBuilder snapshot = new StringBuilder();
             if (prefs.getBoolean("show_root_mode", true)) {
                 String mode = RootShell.isRootMode() ? "ROOT · MAGISK"
+                        : AdbCompat.isSupported()
+                        ? (AdbCompat.isConnected() ? "ADB INTEGRADO · SIN ROOT" : "ADB INTEGRADO DESCONECTADO")
                         : ShizukuCommandClient.isConnected() ? "SHIZUKU · SIN ROOT" : "SIN ROOT · SHIZUKU DESCONECTADO";
                 appendLine(snapshot, "MODO", mode);
             }
@@ -67,7 +69,9 @@ public class OverlayService extends Service {
                     String fps = FpsReader.sample();
                     appendLine(snapshot, "FPS", fps == null ? "--" : fps.replaceFirst("^FPS\\s*", ""));
                 } else {
-                    appendLine(snapshot, "FPS", "conecta Shizuku · sin Root");
+                    appendLine(snapshot, "FPS", AdbCompat.isSupported()
+                            ? "conecta ADB integrado en Pavo · sin Root"
+                            : "conecta Shizuku · sin Root");
                 }
             } else {
                 FpsReader.stop();

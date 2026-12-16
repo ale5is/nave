@@ -62,6 +62,7 @@ public final class ShizukuCommandClient {
     }
 
     public static boolean isConnected() {
+        if (AdbCompat.isConnected()) return true;
         try {
             if (Build.VERSION.SDK_INT < 24) return false;
             return service != null && Shizuku.pingBinder() && Shizuku.getUid() == 2000
@@ -70,6 +71,10 @@ public final class ShizukuCommandClient {
     }
 
     public static String execute(String command, long timeoutMs) {
+        if (AdbCompat.isConnected()) {
+            String result = AdbCompat.execute(command, timeoutMs);
+            if (result != null) return result;
+        }
         IDisplayCommandService current = service;
         if (current == null || !isConnected()) return null;
         try { return current.execute(command, timeoutMs); }
@@ -82,6 +87,7 @@ public final class ShizukuCommandClient {
 
     /** Stops only Pavo's dedicated UserService process; the Shizuku server stays untouched. */
     public static synchronized void disconnect() {
+        AdbCompat.disconnect();
         IDisplayCommandService current = service;
         service = null;
         boolean wasBinding = binding;
