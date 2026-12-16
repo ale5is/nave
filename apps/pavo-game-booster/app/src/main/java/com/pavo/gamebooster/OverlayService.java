@@ -39,6 +39,7 @@ public class OverlayService extends Service {
         createChannel();
         startForeground(41, notification());
         if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) { stopSelf(); return; }
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("running", true).apply();
         showOverlay();
         startSampling();
     }
@@ -125,6 +126,7 @@ public class OverlayService extends Service {
     @Override public int onStartCommand(Intent i, int flags, int id) { return START_STICKY; }
 
     @Override public void onDestroy() {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("running", false).apply();
         if (worker != null) worker.shutdownNow();
         new Thread(FpsReader::stop, "PavoTimestatsStop").start();
         main.removeCallbacksAndMessages(null);
