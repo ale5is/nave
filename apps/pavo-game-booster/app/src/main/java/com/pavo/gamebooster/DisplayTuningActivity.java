@@ -198,7 +198,8 @@ public class DisplayTuningActivity extends Activity {
                 && backup.getBoolean("pending_confirmation", false)) return true;
         String current=RootShell.run("wm size; wm density",5000);
         if(current==null){status.setText("No se pudo obtener Root. No se aplicó ningún cambio.");return false;}
-        backup.edit().putBoolean("saved",true).putBoolean("pending_confirmation",true)
+        // Do not arm rollback until the requested wm command succeeds.
+        backup.edit().putBoolean("saved",true).putBoolean("pending_confirmation",false)
                 .putString("size",overrideValue(current,"size"))
                 .putString("density",overrideValue(current,"density")).apply();
         return true;
@@ -240,6 +241,7 @@ public class DisplayTuningActivity extends Activity {
                     } else {
                         prefs.edit().putInt("last_width",number(width)).putInt("last_height",number(height))
                                 .putInt("last_density",number(density)).apply();
+                        backup.edit().putBoolean("pending_confirmation", true).apply();
                         safetyHandler.removeCallbacks(rollbackTask);
                         safetyHandler.postDelayed(rollbackTask, 20000);
                         status.setText("Cambio aplicado. Confírmalo en 20 segundos para conservarlo.");
