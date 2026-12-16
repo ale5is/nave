@@ -13,6 +13,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.provider.Settings;
+import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.WindowManager;
@@ -89,8 +90,12 @@ public class OverlayService extends Service {
                     int dx = (int)(event.getRawX() - downRawX);
                     int dy = (int)(event.getRawY() - downRawY);
                     if (Math.abs(dx) + Math.abs(dy) > 6) moved = true;
-                    params.x = Math.max(0, downX + dx);
-                    params.y = Math.max(0, downY + dy);
+                    DisplayMetrics screen = new DisplayMetrics();
+                    wm.getDefaultDisplay().getMetrics(screen);
+                    int maxX = Math.max(0, screen.widthPixels - view.getWidth());
+                    int maxY = Math.max(0, screen.heightPixels - view.getHeight());
+                    params.x = Math.min(maxX, Math.max(0, downX + dx));
+                    params.y = Math.min(maxY, Math.max(0, downY + dy));
                     try { wm.updateViewLayout(view, params); } catch (Exception ignored) {}
                     return true;
                 case MotionEvent.ACTION_UP:
