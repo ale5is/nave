@@ -48,15 +48,31 @@ public class OverlayService extends Service {
         worker = Executors.newSingleThreadScheduledExecutor();
         worker.execute(FpsReader::start);
         worker.scheduleAtFixedRate(() -> {
-            String fps = FpsReader.sample();
-            String cpu = DeviceMetrics.cpu();
-            String memory = DeviceMetrics.memory(this);
-            String gpu = DeviceMetrics.gpu();
-            String mode = RootShell.isRootMode() ? "ROOT · MAGISK" : "SIN ROOT";
-            String cleanFps = fps == null ? "sin datos" : fps.replaceFirst("^FPS\\s*", "");
-            String snapshot = "MODO  " + mode + "\nFPS  " + cleanFps + "\nRAM  " + memory + "\nCPU  " + cpu + "\nGPU  " + gpu;
-            main.post(() -> { if (view != null) view.setText(snapshot); });
+            SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+            StringBuilder snapshot = new StringBuilder();
+            if (prefs.getBoolean("show_root_mode", true)) {
+                appendLine(snapshot, "MODO", RootShell.isRootMode() ? "ROOT · MAGISK" : "SIN ROOT");
+            }
+            if (prefs.getBoolean("show_fps", true)) {
+                String fps = FpsReader.sample();
+                appendLine(snapshot, "FPS", fps == null ? "sin datos" : fps.replaceFirst("^FPS\\s*", ""));
+            }
+            if (prefs.getBoolean("show_ram", true)) appendLine(snapshot, "RAM", DeviceMetrics.memory(this));
+            if (prefs.getBoolean("show_cpu", true)) appendLine(snapshot, "CPU", DeviceMetrics.cpu());
+            if (prefs.getBoolean("show_cpu_frequency", false)) appendLine(snapshot, "CPU MHz", DeviceMetrics.frequency());
+            if (prefs.getBoolean("show_gpu", true)) appendLine(snapshot, "GPU", DeviceMetrics.gpu());
+            if (prefs.getBoolean("show_temperature", false)) appendLine(snapshot, "TEMP", DeviceMetrics.temperature());
+            String rendered = snapshot.length() == 0
+                    ? "Overlay sin métricas\\nActiva elementos desde Pavo Game Booster" : snapshot.toString();
+            main.post(() -> { if (view != null) view.setText(rendered); });
         }, 1, 1, TimeUnit.SECONDS);
+    }
+
+    private static void appendLine(StringBuilder target, String label, String value) {
+        if (target.length() > 0) target.append('\\n');
+        String clean = value == null ? "N/D" : value
+                .replaceFirst("^(RAM|CPU|GPU|Temp máx\\.|Temp|CPU0):\\s*", "");
+        target.append(label).append("  ").append(clean);
     }
 
     private void showOverlay() {
