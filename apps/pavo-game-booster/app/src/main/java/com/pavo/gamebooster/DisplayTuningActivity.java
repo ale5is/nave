@@ -1,6 +1,7 @@
 package com.pavo.gamebooster;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.os.Bundle;
 import android.util.DisplayMetrics;
 import android.view.Display;
@@ -16,61 +17,93 @@ import java.util.regex.Pattern;
 public class DisplayTuningActivity extends Activity {
     private EditText width, height, density;
     private TextView info, status;
-    private android.content.SharedPreferences prefs;
+    private android.content.SharedPreferences prefs, backup;
     private final android.os.Handler safetyHandler = new android.os.Handler();
     private final Runnable rollbackTask = () -> {
-        if (prefs.getBoolean("saved", false)) {
+        if (backup.getBoolean("saved", false)) {
             status.setText("Tiempo agotado: restaurando automáticamente la pantalla…");
             restore();
         }
     };
+    private int baseWidth, baseHeight, baseDensity;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        prefs = getSharedPreferences("display_backup", MODE_PRIVATE);
+        prefs = getSharedPreferences("display_profiles", MODE_PRIVATE);
+        backup = getSharedPreferences("display_backup", MODE_PRIVATE);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(20,20,20,20);
+        root.setPadding(22,22,22,22);
         root.setBackgroundColor(0xFF101827);
 
         TextView title = new TextView(this);
-        title.setText("RESOLUCIÓN Y DENSIDAD");
+        title.setText("PANTALLA · RESOLUCIÓN Y DPI");
         title.setTextColor(0xFFFFFFFF);
         title.setTextSize(22);
+        title.setPadding(0,0,0,8);
         root.addView(title);
 
-        info = new TextView(this);
-        info.setTextColor(0xFFEAF2FF);
-        info.setPadding(0,16,0,8);
+        info = text(15);
+        info.setPadding(0,12,0,12);
         root.addView(info);
-
-        status = new TextView(this);
+        status = text(14);
         status.setTextColor(0xFFFFD18A);
         status.setPadding(0,4,0,12);
         root.addView(status);
 
-        width = field("Ancho en píxeles");
-        height = field("Alto en píxeles");
-        density = field("Densidad DPI");
+        TextView profilesTitle = text(17);
+        profilesTitle.setText("PERFILES ADAPTADOS A TU PANTALLA");
+        root.addView(profilesTitle);
+        TextView profilesHint = text(13);
+        profilesHint.setText("Los perfiles mantienen la orientación y proporción de tu pantalla. Solo rellenan los campos; tú decides cuándo aplicar.");
+        root.addView(profilesHint);
+
+        LinearLayout profiles = new LinearLayout(this);
+        profiles.setOrientation(LinearLayout.HORIZONTAL);
+        addProfileButton(profiles, "100%", 100);
+        addProfileButton(profiles, "90%", 90);
+        addProfileButton(profiles, "80%", 80);
+        root.addView(profiles);
+        LinearLayout profiles2 = new LinearLayout(this);
+        profiles2.setOrientation(LinearLayout.HORIZONTAL);
+        addProfileButton(profiles2, "75%", 75);
+        addProfileButton(profiles2, "67%", 67);
+        addProfileButton(profiles2, "50%", 50);
+        root.addView(profiles2);
+
+        TextView custom = text(17);
+        custom.setText("CONFIGURACIÓN PERSONALIZADA");
+        custom.setPadding(0,18,0,4);
+        root.addView(custom);
+        width = field("Ancho (px)");
+        height = field("Alto (px)");
+        density = field("Densidad (DPI)");
         root.addView(width); root.addView(height); root.addView(density);
 
-        addButton(root,"PERFIL 720p VERTICAL",v -> setProfile(720,1280));
-        addButton(root,"PERFIL 1080p VERTICAL",v -> setProfile(1080,1920));
         addButton(root,"APLICAR RESOLUCIÓN + DPI",v -> apply());
-        addButton(root,"SOLO RESOLUCIÓN",v -> applySize());
-        addButton(root,"SOLO DENSIDAD",v -> applyDensity());
-        addButton(root,"RESTAURAR VALORES GUARDADOS",v -> restore());
-        addButton(root,"RESTABLECER VALORES FÍSICOS",v -> resetPhysical());
-        addButton(root,"CONFIRMAR CAMBIO DE PANTALLA",v -> confirmChange());
+        addButton(root,"APLICAR SOLO RESOLUCIÓN",v -> applySize());
+        addButton(root,"APLICAR SOLO DPI",v -> applyDensity());
+        addButton(root,"CONFIRMAR Y CONSERVAR CAMBIO",v -> confirmChange());
+        addButton(root,"RESTAURAR RESPALDO ANTERIOR",v -> restore());
+        addButton(root,"VOLVER A RESOLUCIÓN FÍSICA",v -> resetPhysical());
 
-        TextView note = new TextView(this);
-        note.setText("\nEsta versión requiere Root (su). Antes de aplicar se guarda el override anterior. Cada cambio inicia una ventana de confirmación de 20 segundos; mantén esta pantalla abierta para permitir la reversión automática. Los perfiles solo rellenan los campos: no aplican cambios por sí solos.");
+        TextView note = text(13);
+        note.setText("\nRequiere Root (su). Android guarda el tamaño aplicado incluso al cerrar Pavo o reiniciar el teléfono. Después de aplicar, tienes 20 segundos para confirmar; si no confirmas, Pavo intentará volver al ajuste anterior. Mantén esta pantalla abierta durante esos 20 segundos.");
         note.setTextColor(0xFFFFD18A);
+        note.setPadding(0,14,0,0);
         root.addView(note);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(root);
         setContentView(scroll);
+        loadBaseline();
         showCurrent();
+    }
+
+    private TextView text(int size) {
+        TextView t = new TextView(this);
+        t.setTextColor(0xFFEAF2FF);
+        t.setTextSize(size);
+        return t;
     }
 
     private EditText field(String hint) {
@@ -91,39 +124,61 @@ public class DisplayTuningActivity extends Activity {
         root.addView(b);
     }
 
-    private void setProfile(int w, int h) {
+    private void addProfileButton(LinearLayout row, String label, int percent) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setTextSize(12);
+        b.setOnClickListener(v -> setProfile(percent));
+        row.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
+    }
+
+    private void loadBaseline() {
+        DisplayMetrics dm = new DisplayMetrics();
+        ((WindowManager)getSystemService(WINDOW_SERVICE)).getDefaultDisplay().getRealMetrics(dm);
+        baseWidth = prefs.getInt("base_width", dm.widthPixels);
+        baseHeight = prefs.getInt("base_height", dm.heightPixels);
+        baseDensity = prefs.getInt("base_density", dm.densityDpi);
+        if (!prefs.contains("base_width")) {
+            prefs.edit().putInt("base_width",baseWidth).putInt("base_height",baseHeight)
+                    .putInt("base_density",baseDensity).apply();
+        }
+    }
+
+    private void setProfile(int percent) {
+        int w = Math.max(320, (baseWidth * percent / 100) & ~1);
+        int h = Math.max(320, (baseHeight * percent / 100) & ~1);
+        int dpi = Math.max(80, Math.min(1000, Math.round(baseDensity * percent / 100f)));
         width.setText(String.valueOf(w));
         height.setText(String.valueOf(h));
-        status.setText("Perfil cargado. Revisa los valores y pulsa Aplicar cuando estés listo.");
+        density.setText(String.valueOf(dpi));
+        status.setText("Perfil " + percent + "% calculado desde " + baseWidth + " × " + baseHeight + ". Revisa y aplica.");
     }
 
     private void apply() {
         if (!validSize() || !validDensity()) return;
         if (!saveOriginal()) return;
-        execute("wm size " + value(width) + "x" + value(height) + " && wm density " + value(density));
+        execute("wm size " + value(width) + "x" + value(height) + " && wm density " + value(density), false);
     }
 
     private void applySize() {
-        if (!validSize()) return;
-        if (!saveOriginal()) return;
-        execute("wm size " + value(width) + "x" + value(height));
+        if (!validSize() || !saveOriginal()) return;
+        execute("wm size " + value(width) + "x" + value(height), false);
     }
 
     private void applyDensity() {
-        if (!validDensity()) return;
-        if (!saveOriginal()) return;
-        execute("wm density " + value(density));
+        if (!validDensity() || !saveOriginal()) return;
+        execute("wm density " + value(density), false);
     }
 
     private boolean validSize() {
         int w=number(width), h=number(height);
-        if(w<320||w>7680||h<320||h>7680){status.setText("Resolución inválida. Rango permitido: 320–7680 px por eje.");return false;}
+        if(w<320||w>7680||h<320||h>7680){status.setText("Resolución inválida. Usa entre 320 y 7680 píxeles por eje.");return false;}
         return true;
     }
 
     private boolean validDensity() {
         int d=number(density);
-        if(d<80||d>1000){status.setText("DPI inválidos. Rango permitido: 80–1000.");return false;}
+        if(d<80||d>1000){status.setText("DPI inválidos. Usa entre 80 y 1000.");return false;}
         return true;
     }
 
@@ -133,11 +188,11 @@ public class DisplayTuningActivity extends Activity {
     private String value(EditText e){return e.getText().toString().trim();}
 
     private boolean saveOriginal() {
-        if(prefs.getBoolean("saved",false)) return true;
-        String size=RootShell.run("wm size",3000);
-        String dpi=RootShell.run("wm density",3000);
-        if(size==null||dpi==null){status.setText("No se pudo obtener acceso Root. No se aplicó ningún cambio.");return false;}
-        prefs.edit().putBoolean("saved",true).putString("size",overrideValue(size,"size"))
+        if(backup.getBoolean("saved",false)) return true;
+        String size=RootShell.run("wm size",4000);
+        String dpi=RootShell.run("wm density",4000);
+        if(size==null||dpi==null){status.setText("No se pudo obtener Root. No se aplicó ningún cambio.");return false;}
+        backup.edit().putBoolean("saved",true).putString("size",overrideValue(size,"size"))
                 .putString("density",overrideValue(dpi,"density")).apply();
         return true;
     }
@@ -148,14 +203,14 @@ public class DisplayTuningActivity extends Activity {
     }
 
     private void restore() {
-        if(!prefs.getBoolean("saved",false)){status.setText("No hay valores guardados.");return;}
-        String s=prefs.getString("size","reset"), d=prefs.getString("density","reset");
-        executeWithBackup("wm size " + safe(s) + " && wm density " + safe(d));
+        if(!backup.getBoolean("saved",false)){status.setText("No hay valores guardados.");return;}
+        String s=backup.getString("size","reset"), d=backup.getString("density","reset");
+        execute("wm size " + safe(s) + " && wm density " + safe(d), true);
     }
 
     private void resetPhysical() {
         if (!saveOriginal()) return;
-        executeWithBackup("wm size reset && wm density reset");
+        execute("wm size reset && wm density reset", true);
     }
 
     private String safe(String value) {
@@ -163,30 +218,24 @@ public class DisplayTuningActivity extends Activity {
         return value.matches("[0-9]+(?:x[0-9]+)?")?value:"reset";
     }
 
-    private void execute(String command) {
-        runCommand(command, false);
-    }
-
-    private void executeWithBackup(String command) {
-        runCommand(command, true);
-    }
-
-    private void runCommand(String command, boolean clearBackupOnSuccess) {
+    private void execute(String command, boolean clearBackupOnSuccess) {
         status.setText("Aplicando cambios…");
         new Thread(() -> {
-            String result=RootShell.run(command,7000);
+            String result=RootShell.run(command,9000);
             runOnUiThread(() -> {
                 if (result == null) {
                     status.setText("No se pudo aplicar. Se conservó el respaldo anterior.");
                 } else {
                     if (clearBackupOnSuccess) {
                         safetyHandler.removeCallbacks(rollbackTask);
-                        prefs.edit().clear().apply();
+                        backup.edit().clear().apply();
                         status.setText("Restauración aplicada.");
                     } else {
+                        prefs.edit().putInt("last_width",number(width)).putInt("last_height",number(height))
+                                .putInt("last_density",number(density)).apply();
                         safetyHandler.removeCallbacks(rollbackTask);
                         safetyHandler.postDelayed(rollbackTask, 20000);
-                        status.setText("Cambio aplicado. Tienes 20 segundos para confirmarlo; si no, se intentará restaurar automáticamente.");
+                        status.setText("Cambio aplicado. Confírmalo en 20 segundos para conservarlo.");
                     }
                     showCurrent();
                 }
@@ -195,20 +244,21 @@ public class DisplayTuningActivity extends Activity {
     }
 
     private void confirmChange() {
+        if (!backup.getBoolean("saved",false)) {
+            status.setText("No hay un cambio pendiente de confirmación.");
+            return;
+        }
         safetyHandler.removeCallbacks(rollbackTask);
-        status.setText("Cambio confirmado. El respaldo original se conserva para restaurarlo manualmente.");
+        status.setText("Cambio confirmado. Android conservará la resolución y el DPI elegidos.");
     }
 
     private void showCurrent() {
         DisplayMetrics dm=new DisplayMetrics();
-        WindowManager wm=(WindowManager)getSystemService(WINDOW_SERVICE);
-        Display display=wm.getDefaultDisplay();
+        Display display=((WindowManager)getSystemService(WINDOW_SERVICE)).getDefaultDisplay();
         display.getRealMetrics(dm);
-        info.setText("Pantalla detectada: "+dm.widthPixels+" × "+dm.heightPixels+" px · "+dm.densityDpi+" DPI\n"+
-                "El ajuste global se realiza con wm y requiere permisos privilegiados.");
-        if(width.getText().length()==0) width.setText(String.valueOf(dm.widthPixels));
-        if(height.getText().length()==0) height.setText(String.valueOf(dm.heightPixels));
-        if(density.getText().length()==0) density.setText(String.valueOf(dm.densityDpi));
+        info.setText("Actual: "+dm.widthPixels+" × "+dm.heightPixels+" px · "+dm.densityDpi+" DPI\nBase detectada: "+baseWidth+" × "+baseHeight+" px · "+baseDensity+" DPI");
+        if(width.getText().length()==0) width.setText(String.valueOf(prefs.getInt("last_width",dm.widthPixels)));
+        if(height.getText().length()==0) height.setText(String.valueOf(prefs.getInt("last_height",dm.heightPixels)));
+        if(density.getText().length()==0) density.setText(String.valueOf(prefs.getInt("last_density",dm.densityDpi)));
     }
-
 }
