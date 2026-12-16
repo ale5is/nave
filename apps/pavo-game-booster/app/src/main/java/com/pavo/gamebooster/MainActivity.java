@@ -1,6 +1,7 @@
 package com.pavo.gamebooster;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
@@ -28,18 +29,34 @@ public class MainActivity extends Activity {
         TextView title = new TextView(this);
         title.setText("PAVO GAME BOOSTER");
         title.setTextColor(0xFFFFFFFF);
-        title.setTextSize(24);
+        title.setTextSize(25);
         layout.addView(title);
+
+        TextView subtitle = new TextView(this);
+        subtitle.setText("Rendimiento · pantalla · temperatura · aplicaciones");
+        subtitle.setTextColor(0xFF9FB4CE);
+        subtitle.setPadding(0,4,0,12);
+        layout.addView(subtitle);
 
         metrics = new TextView(this);
         metrics.setTextColor(0xFFEAF2FF);
-        metrics.setTextSize(16);
-        metrics.setPadding(0, 28, 0, 28);
+        metrics.setTextSize(15);
+        metrics.setPadding(0, 18, 0, 18);
         layout.addView(metrics);
 
-        addButton(layout, "CONTROL TÉRMICO Y RENDIMIENTO SOSTENIDO",
+        addButton(layout, "CONFIGURAR RESOLUCIÓN Y DPI",
+                () -> startActivity(new Intent(this, DisplayTuningActivity.class)));
+        addButton(layout, "CONTROL TÉRMICO",
                 () -> startActivity(new Intent(this, ThermalGuardActivity.class)));
-        addButton(layout, "ACTIVAR MONITOR FLOTANTE", this::startOverlay);
+        addButton(layout, "ACTIVAR MONITOR FLOTANTE · ARRASTRABLE", this::startOverlay);
+        addButton(layout, "GESTOR DE APLICACIONES",
+                () -> startActivity(new Intent(this, AppManagerActivity.class)));
+        addButton(layout, "PERFILES GRÁFICOS POR JUEGO",
+                () -> startActivity(new Intent(this, GameGraphicsActivity.class)));
+        addButton(layout, "DIAGNÓSTICO OPENGL ES Y TEXTURAS",
+                () -> startActivity(new Intent(this, OpenGlDiagnosticsActivity.class)));
+        addButton(layout, "CAPA GLES NATIVA POR JUEGO · ROOT",
+                () -> startActivity(new Intent(this, GlesLayerActivity.class)));
 
         Button root = new Button(this);
         root.setText("COMPROBAR ROOT");
@@ -49,19 +66,8 @@ public class MainActivity extends Activity {
         }).start());
         layout.addView(root);
 
-        addButton(layout, "GESTOR DE APLICACIONES",
-                () -> startActivity(new Intent(this, AppManagerActivity.class)));
-        addButton(layout, "RESOLUCIÓN Y GRÁFICOS",
-                () -> startActivity(new Intent(this, DisplayTuningActivity.class)));
-        addButton(layout, "PERFILES GRÁFICOS POR JUEGO",
-                () -> startActivity(new Intent(this, GameGraphicsActivity.class)));
-        addButton(layout, "DIAGNÓSTICO OPENGL ES Y TEXTURAS",
-                () -> startActivity(new Intent(this, OpenGlDiagnosticsActivity.class)));
-        addButton(layout, "CAPA GLES NATIVA POR JUEGO · ROOT",
-                () -> startActivity(new Intent(this, GlesLayerActivity.class)));
-
         Button fps = new Button(this);
-        fps.setText("MEDIR FPS DEL JUEGO");
+        fps.setText("MEDIR FPS DE LA APP EN PRIMER PLANO");
         fps.setOnClickListener(v -> new Thread(() -> {
             String result = FpsReader.sample();
             runOnUiThread(() -> metrics.setText(metrics.getText() + "\n\n" + result));
@@ -69,7 +75,7 @@ public class MainActivity extends Activity {
         layout.addView(fps);
 
         TextView warning = new TextView(this);
-        warning.setText("\nNo modifica governors, voltajes ni límites térmicos. Los controles gráficos avanzados dependen de Root y de las funciones que implemente el fabricante.");
+        warning.setText("\nPavo no modifica frecuencias, voltajes ni límites térmicos. Las funciones avanzadas dependen de Android, Root y del fabricante.");
         warning.setTextColor(0xFFFFD18A);
         layout.addView(warning);
 
@@ -77,6 +83,20 @@ public class MainActivity extends Activity {
         scroll.addView(layout);
         setContentView(scroll);
         handler.post(refresh);
+        showFirstResolutionSetup();
+    }
+
+    private void showFirstResolutionSetup() {
+        android.content.SharedPreferences p = getSharedPreferences("display_profiles", MODE_PRIVATE);
+        if (p.getBoolean("first_setup_seen", false)) return;
+        p.edit().putBoolean("first_setup_seen", true).apply();
+        new AlertDialog.Builder(this)
+                .setTitle("Configura tu pantalla")
+                .setMessage("Puedes elegir un perfil adaptado al tamaño de tu celular o introducir resolución y DPI personalizados. Esta opción requiere Root para aplicar cambios.")
+                .setNegativeButton("MÁS TARDE", null)
+                .setPositiveButton("CONFIGURAR", (d, w) ->
+                        startActivity(new Intent(this, DisplayTuningActivity.class)))
+                .show();
     }
 
     private void addButton(LinearLayout layout, String label, Runnable action) {
