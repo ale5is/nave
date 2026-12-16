@@ -146,9 +146,17 @@ public class DisplayTuningActivity extends Activity {
         int detectedHeight = 0;
         if (android.os.Build.VERSION.SDK_INT >= 23) {
             try {
-                Display.Mode mode = display.getMode();
-                detectedWidth = mode.getPhysicalWidth();
-                detectedHeight = mode.getPhysicalHeight();
+                // Use the largest supported physical mode, not just the active
+                // mode, because a wm size override may change the active mode.
+                long largestArea = 0;
+                for (Display.Mode mode : display.getSupportedModes()) {
+                    long area = (long) mode.getPhysicalWidth() * mode.getPhysicalHeight();
+                    if (area > largestArea) {
+                        largestArea = area;
+                        detectedWidth = mode.getPhysicalWidth();
+                        detectedHeight = mode.getPhysicalHeight();
+                    }
+                }
             } catch (Exception ignored) { }
         }
 
