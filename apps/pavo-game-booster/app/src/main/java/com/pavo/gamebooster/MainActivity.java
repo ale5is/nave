@@ -66,14 +66,12 @@ public class MainActivity extends Activity {
         root.setText("COMPROBAR ROOT");
         root.setOnClickListener(v -> new Thread(() -> {
             boolean granted = RootShell.isAvailable();
-            runOnUiThread(() -> metrics.setText(metrics.getText() + "
-Root: " + (granted ? "concedido" : "no disponible")));
+            runOnUiThread(() -> metrics.setText(metrics.getText() + "\nRoot: " + (granted ? "concedido" : "no disponible")));
         }).start());
         layout.addView(root);
 
         TextView warning = new TextView(this);
-        warning.setText("
-Pavo no modifica frecuencias, voltajes ni límites térmicos. Las funciones avanzadas dependen de Android, Root y del fabricante.");
+        warning.setText("\nPavo no modifica frecuencias, voltajes ni límites térmicos. Las funciones avanzadas dependen de Android, Root y del fabricante.");
         warning.setTextColor(0xFFFFD18A);
         layout.addView(warning);
 
@@ -105,17 +103,9 @@ Pavo no modifica frecuencias, voltajes ni límites térmicos. Las funciones avan
     }
 
     private void refreshMetrics() {
-        metrics.setText(DeviceMetrics.device() + "
-
-" + DeviceMetrics.cpu()
-                + "
-" + DeviceMetrics.frequency() + "
-" + DeviceMetrics.gpu() + "
-" + DeviceMetrics.memory(this)
-                + "
-" + DeviceMetrics.temperature() + "
-
-" + KernelInspector.cpuPolicies());
+        metrics.setText(DeviceMetrics.device() + "\n\n" + DeviceMetrics.cpu()
+                + "\n" + DeviceMetrics.frequency() + "\n" + DeviceMetrics.gpu() + "\n" + DeviceMetrics.memory(this)
+                + "\n" + DeviceMetrics.temperature() + "\n\n" + KernelInspector.cpuPolicies());
     }
 
     private void toggleOverlay() {
