@@ -173,6 +173,7 @@ public class MainActivity extends Activity {
             RootShell.setUseRoot(false);
             prefs.edit().putBoolean("use_root_fps", false).apply();
             updateRootFpsButton();
+            restartOverlayIfRunning();
             android.widget.Toast.makeText(this, "Medidor en modo SIN ROOT", android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
@@ -186,6 +187,7 @@ public class MainActivity extends Activity {
                 if (granted) {
                     RootShell.setUseRoot(true);
                     prefs.edit().putBoolean("use_root_fps", true).apply();
+                    restartOverlayIfRunning();
                     android.widget.Toast.makeText(this, "Root concedido: medidor en modo ROOT", android.widget.Toast.LENGTH_LONG).show();
                 } else {
                     RootShell.setUseRoot(false);
@@ -195,6 +197,14 @@ public class MainActivity extends Activity {
                 updateRootFpsButton();
             });
         }, "PavoRootAuthorization").start();
+    }
+
+    private void restartOverlayIfRunning() {
+        android.content.SharedPreferences prefs = getSharedPreferences("pavo_overlay", MODE_PRIVATE);
+        if (!prefs.getBoolean("running", false)) return;
+        stopService(new Intent(this, OverlayService.class));
+        prefs.edit().putBoolean("running", false).apply();
+        handler.postDelayed(this::startOverlay, 400);
     }
 
     private void updateRootFpsButton() {
