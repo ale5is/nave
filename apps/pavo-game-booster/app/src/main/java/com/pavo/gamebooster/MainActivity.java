@@ -15,6 +15,8 @@ import android.widget.TextView;
 public class MainActivity extends Activity {
     private TextView metrics;
     private Button overlayButton;
+    private Button rootFpsButton;
+    private TextView rootFpsStatus;
     private final android.os.Handler handler = new android.os.Handler();
     private final Runnable refresh = new Runnable() {
         @Override public void run() { refreshMetrics(); handler.postDelayed(this, 1500); }
@@ -62,13 +64,16 @@ public class MainActivity extends Activity {
         addButton(layout, "CAPA GLES NATIVA POR JUEGO · ROOT",
                 () -> startActivity(new Intent(this, GlesLayerActivity.class)));
 
-        Button root = new Button(this);
-        root.setText("COMPROBAR ROOT");
-        root.setOnClickListener(v -> new Thread(() -> {
-            boolean granted = RootShell.isAvailable();
-            runOnUiThread(() -> metrics.setText(metrics.getText() + "\nRoot: " + (granted ? "concedido" : "no disponible")));
-        }).start());
-        layout.addView(root);
+        rootFpsButton = new Button(this);
+        rootFpsButton.setOnClickListener(v -> toggleFpsRootMode());
+        layout.addView(rootFpsButton);
+        rootFpsStatus = new TextView(this);
+        rootFpsStatus.setTextColor(0xFF9FB4CE);
+        rootFpsStatus.setPadding(4, 2, 4, 12);
+        layout.addView(rootFpsStatus);
+        RootShell.setUseRoot(getSharedPreferences("pavo_overlay", MODE_PRIVATE)
+                .getBoolean("use_root_fps", false));
+        updateRootFpsButton();
 
         TextView warning = new TextView(this);
         warning.setText("\nPavo no modifica frecuencias, voltajes ni límites térmicos. Las funciones avanzadas dependen de Android, Root y del fabricante.");
@@ -125,9 +130,49 @@ public class MainActivity extends Activity {
         overlayButton.setText(running ? "APAGAR MONITOR FPS" : "ENCENDER MONITOR FPS");
     }
 
+    private void toggleFpsRootMode() {
+        android.content.SharedPreferences prefs = getSharedPreferences("pavo_overlay", MODE_PRIVATE);
+        if (RootShell.isRootMode()) {
+            RootShell.setUseRoot(false);
+            prefs.edit().putBoolean("use_root_fps", false).apply();
+            updateRootFpsButton();
+            android.widget.Toast.makeText(this, "Medidor en modo SIN ROOT", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        rootFpsButton.setEnabled(false);
+        rootFpsButton.setText("SOLICITANDO ROOT A MAGISK…");
+        RootShell.retryRootAuthorization();
+        new Thread(() -> {
+            boolean granted = RootShell.isAvailable();
+            runOnUiThread(() -> {
+                rootFpsButton.setEnabled(true);
+                if (granted) {
+                    RootShell.setUseRoot(true);
+                    prefs.edit().putBoolean("use_root_fps", true).apply();
+                    android.widget.Toast.makeText(this, "Root concedido: medidor en modo ROOT", android.widget.Toast.LENGTH_LONG).show();
+                } else {
+                    RootShell.setUseRoot(false);
+                    prefs.edit().putBoolean("use_root_fps", false).apply();
+                    android.widget.Toast.makeText(this, "Magisk no concedió root. Sigue disponible el modo SIN ROOT.", android.widget.Toast.LENGTH_LONG).show();
+                }
+                updateRootFpsButton();
+            });
+        }, "PavoRootAuthorization").start();
+    }
+
+    private void updateRootFpsButton() {
+        if (rootFpsButton == null) return;
+        boolean enabled = RootShell.isRootMode();
+        rootFpsButton.setText(enabled ? "DESACTIVAR ROOT · PROBAR SIN ROOT" : "ACTIVAR ROOT · PROBAR CON MAGISK");
+        if (rootFpsStatus != null) rootFpsStatus.setText(enabled
+                ? "Modo de medición: ROOT (su / Magisk)"
+                : "Modo de medición: SIN ROOT (shell normal)");
+    }
+
     @Override protected void onResume() {
         super.onResume();
         updateOverlayButton();
+        updateRootFpsButton();
     }
 
     private void startOverlay() {
