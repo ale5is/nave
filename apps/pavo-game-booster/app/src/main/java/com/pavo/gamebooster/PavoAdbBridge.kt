@@ -5,7 +5,6 @@ import android.os.Build
 import com.flyfishxu.kadb.Kadb
 import com.flyfishxu.kadb.cert.KadbCert
 import kotlinx.coroutines.runBlocking
-import okio.Path.Companion.toPath
 import java.io.File
 
 /**
@@ -15,7 +14,9 @@ import java.io.File
 object PavoAdbBridge {
     private const val LOOPBACK = "127.0.0.1"
     private const val IDENTITY_DIR = "adb-identity"
+    private const val CERT_FILE = "adb-cert.pem"
     private const val KEY_FILE = "adb-private-key.pem"
+    private const val IDENTITY_VALIDITY_MS = 315360000000L // 10 years
     private val lock = Any()
     @Volatile private var connection: Kadb? = null
 
@@ -39,7 +40,7 @@ object PavoAdbBridge {
 
     @JvmStatic fun isPaired(context: Context): Boolean {
         val directory = File(context.applicationContext.filesDir, IDENTITY_DIR)
-        return File(directory, KEY_FILE).isFile
+        return File(directory, CERT_FILE).isFile && File(directory, KEY_FILE).isFile
     }
 
     /** Pair once using the six-digit code shown by Android Wireless debugging. */
@@ -50,7 +51,11 @@ object PavoAdbBridge {
         }
         return try {
             synchronized(lock) {
-                configureIdentity(context)
+                restoreIdentity(context)
+                if (!isPaired(context)) {
+                    KadbCert.get(notAfter = System.currentTimeMillis() + IDENTITY_VALIDITY_MS)
+                    persistIdentity(context)
+                }
                 runBlocking { Kadb.pair(LOOPBACK, pairingPort, code, "Pavo Game Booster") }
             }
             null
@@ -65,7 +70,8 @@ object PavoAdbBridge {
         if (sessionPort !in 1..65535) return "Puerto de conexión inválido."
         return try {
             synchronized(lock) {
-                configureIdentity(context)
+                restoreIdentity(context)
+                if (!isPaired(context)) throw IllegalStateException("Primero empareja Pavo desde Depuración inalámbrica.")
                 val candidate = Kadb.create(LOOPBACK, sessionPort, 5000, 12000)
                 try {
                     val identity = candidate.shell("id -u")
@@ -118,11 +124,25 @@ object PavoAdbBridge {
         return parts.isNotEmpty() && parts.size <= 2 && parts.all { displayCommand.matches(it.trim()) }
     }
 
-    private fun configureIdentity(context: Context) {
+    private fun restoreIdentity(context: Context) {
+        val directory = File(context.applicationContext.filesDir, IDENTITY_DIR)
+        val cert = File(directory, CERT_FILE)
+        val key = File(directory, KEY_FILE)
+        if (cert.isFile && key.isFile) KadbCert.set(cert.readBytes(), key.readBytes())
+    }
+
+    private fun persistIdentity(context: Context) {
+        val (certBytes, keyBytes) = KadbCert.getOrError()
         val directory = File(context.applicationContext.filesDir, IDENTITY_DIR)
         if (!directory.exists() && !directory.mkdirs()) throw IllegalStateException("No se pudo guardar la identidad ADB de Pavo.")
-        KadbCert.configure(com.flyfishxu.kadb.cert.OkioFilePrivateKeyStore(
-            File(directory, KEY_FILE).absolutePath.toPath()
-        ))
+        writePrivateFile(File(directory, CERT_FILE), certBytes)
+        writePrivateFile(File(directory, KEY_FILE), keyBytes)
+    }
+
+    private fun writePrivateFile(file: File, bytes: ByteArray) {
+        val temporary = File(file.parentFile, file.name + ".tmp")
+        temporary.writeBytes(bytes)
+        if (file.exists() && !file.delete()) throw IllegalStateException("No se pudo actualizar la identidad ADB.")
+        if (!temporary.renameTo(file)) throw IllegalStateException("No se pudo guardar la identidad ADB.")
     }
 }
