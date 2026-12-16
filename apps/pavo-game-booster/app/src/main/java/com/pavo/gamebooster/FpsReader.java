@@ -17,7 +17,7 @@ public final class FpsReader {
     private FpsReader() {}
 
     public static void start() {
-        if (!RootShell.isRootMode() || timestatsEnabled) return;
+        if ((!RootShell.isRootMode() && !ShizukuCommandClient.isConnected()) || timestatsEnabled) return;
         boolean rootMode = RootShell.isRootMode();
         String result = runCommand("dumpsys SurfaceFlinger --timestats -clear -enable", 5000, rootMode);
         timestatsEnabled = result != null;
@@ -35,6 +35,11 @@ public final class FpsReader {
         long now = System.currentTimeMillis();
         if (now - lastSampleAt < 900) return lastSample;
         lastSampleAt = now;
+
+        if (!RootShell.isRootMode() && !ShizukuCommandClient.isConnected()) {
+            lastSample = "FPS: conecta Shizuku en Pavo (sin Root)";
+            return lastSample;
+        }
 
         String window = runCommand("dumpsys window windows", 3500);
         String pkg = packageFromFocus(window);
@@ -142,7 +147,7 @@ public final class FpsReader {
 
     private static String runCommand(String command, long timeoutMs, boolean rootMode) {
         if (rootMode) return RootShell.run(command, timeoutMs);
-        return RootShell.runShell(command, timeoutMs);
+        return ShizukuCommandClient.execute(command, timeoutMs);
     }
 
     private static String quote(String s) { return "'" + s.replace("'", "'\\''") + "'"; }

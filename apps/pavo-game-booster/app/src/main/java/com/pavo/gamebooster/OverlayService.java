@@ -4,13 +4,9 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.Service;
-import android.content.pm.ServiceInfo;
-import android.media.projection.MediaProjection;
-import android.media.projection.MediaProjectionManager;
 import android.content.Context;
 import android.content.Intent;
 import android.util.TypedValue;
-import java.util.Locale;
 import android.content.SharedPreferences;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
@@ -39,16 +35,15 @@ public class OverlayService extends Service {
     private int downX, downY;
     private boolean moved;
     private float appliedTextSize = -1f;
-    private volatile ScreenCaptureFpsMonitor screenCaptureMonitor;
-    private volatile String screenCaptureFps = "FPS --";
-    private static final String EXTRA_PROJECTION_RESULT = "pavo_projection_result";
-    private static final String EXTRA_PROJECTION_DATA = "pavo_projection_data";
 
     @Override public void onCreate() {
         super.onCreate();
         createChannel();
         if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) { stopSelf(); return; }
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("running", true).apply();
+        // Reuse a permission already granted from the main screen. This call
+        // never opens Shizuku's permission UI or asks Magisk for Root.
+        ShizukuCommandClient.connect(this);
         showOverlay();
         startSampling();
     }
@@ -59,18 +54,18 @@ public class OverlayService extends Service {
             SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
             StringBuilder snapshot = new StringBuilder();
             if (prefs.getBoolean("show_root_mode", true)) {
-                appendLine(snapshot, "MODO", RootShell.isRootMode() ? "ROOT · MAGISK" : "SIN ROOT");
+                String mode = RootShell.isRootMode() ? "ROOT · MAGISK"
+                        : ShizukuCommandClient.isConnected() ? "SHIZUKU · SIN ROOT" : "SIN ROOT · SHIZUKU DESCONECTADO";
+                appendLine(snapshot, "MODO", mode);
             }
             applyOverlayAppearance(prefs);
             if (prefs.getBoolean("show_fps", true)) {
-                if (RootShell.isRootMode()) {
+                if (RootShell.isRootMode() || ShizukuCommandClient.isConnected()) {
                     FpsReader.start();
                     String fps = FpsReader.sample();
                     appendLine(snapshot, "FPS", fps == null ? "--" : fps.replaceFirst("^FPS\\s*", ""));
                 } else {
-                    appendLine(snapshot, "FPS", screenCaptureMonitor == null
-                            ? "permiso de captura requerido"
-                            : screenCaptureFps.replaceFirst("^FPS\\s*", ""));
+                    appendLine(snapshot, "FPS", "conecta Shizuku · sin Root");
                 }
             } else {
                 FpsReader.stop();
@@ -178,63 +173,21 @@ public class OverlayService extends Service {
     }
 
     @Override public int onStartCommand(Intent i, int flags, int id) {
-        int resultCode = i == null ? android.app.Activity.RESULT_CANCELED
-                : i.getIntExtra(EXTRA_PROJECTION_RESULT, android.app.Activity.RESULT_CANCELED);
-        Intent projectionData = i == null ? null : (Build.VERSION.SDK_INT >= 33
-                ? i.getParcelableExtra(EXTRA_PROJECTION_DATA, Intent.class)
-                : getLegacyProjectionData(i));
-        boolean hasProjection = resultCode == android.app.Activity.RESULT_OK && projectionData != null;
-        startForegroundForMode(hasProjection);
-        if (hasProjection) startScreenCaptureEngine(resultCode, projectionData);
-        return hasProjection ? START_NOT_STICKY : START_STICKY;
+        startForegroundForMode();
+        return START_STICKY;
     }
 
-    @SuppressWarnings("deprecation")
-    private Intent getLegacyProjectionData(Intent intent) {
-        return intent.getParcelableExtra(EXTRA_PROJECTION_DATA);
-    }
-
-    private void startForegroundForMode(boolean hasProjection) {
+    private void startForegroundForMode() {
         if (Build.VERSION.SDK_INT >= 34) {
-            int type = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE;
-            if (hasProjection) type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION;
-            startForeground(41, notification(), type);
-        } else if (Build.VERSION.SDK_INT >= 29) {
-            int type = hasProjection ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION : 0;
-            startForeground(41, notification(), type);
+            startForeground(41, notification(), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         } else {
             startForeground(41, notification());
-        }
-    }
-
-    private void startScreenCaptureEngine(int resultCode, Intent projectionData) {
-        try {
-            MediaProjectionManager manager = (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
-            MediaProjection projection = manager.getMediaProjection(resultCode, projectionData);
-            if (projection == null) {
-                screenCaptureFps = "FPS no disponible";
-                return;
-            }
-            screenCaptureMonitor = new ScreenCaptureFpsMonitor(this, projection, fps -> {
-                screenCaptureFps = String.format(Locale.US, "FPS %.0f", fps);
-            }, () -> {
-                screenCaptureMonitor = null;
-                screenCaptureFps = "FPS captura detenida";
-            });
-            screenCaptureMonitor.start();
-        } catch (Exception e) {
-            screenCaptureFps = "FPS captura no disponible";
-            android.util.Log.e("PavoOverlay", "No se pudo iniciar la captura de FPS", e);
         }
     }
 
     @Override public void onDestroy() {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("running", false).apply();
         if (worker != null) worker.shutdownNow();
-        if (screenCaptureMonitor != null) {
-            screenCaptureMonitor.stop();
-            screenCaptureMonitor = null;
-        }
         new Thread(FpsReader::stop, "PavoTimestatsStop").start();
         main.removeCallbacksAndMessages(null);
         if (wm != null && view != null) try { wm.removeView(view); } catch (Exception ignored) {}

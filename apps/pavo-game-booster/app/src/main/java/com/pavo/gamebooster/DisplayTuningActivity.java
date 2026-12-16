@@ -1,13 +1,9 @@
 package com.pavo.gamebooster;
 
 import android.app.Activity;
-import android.content.ComponentName;
 import android.content.Intent;
-import android.content.ServiceConnection;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
-import android.os.IBinder;
-import android.os.RemoteException;
 import android.net.Uri;
 import android.util.DisplayMetrics;
 import android.view.Display;
@@ -26,33 +22,18 @@ public class DisplayTuningActivity extends Activity {
     private TextView info, status;
     private Button shizukuButton;
     private android.content.SharedPreferences prefs, backup;
-    private IDisplayCommandService shizukuService;
-    private boolean shizukuBound;
-    private Shizuku.UserServiceArgs shizukuArgs;
     private static final int SHIZUKU_PERMISSION_REQUEST = 7301;
     private final Shizuku.OnBinderReceivedListener binderReceived = this::onShizukuBinderReceived;
     private final Shizuku.OnBinderDeadListener binderDead = () -> {
-        shizukuService = null;
-        shizukuBound = false;
         updateShizukuButton();
     };
     private final Shizuku.OnRequestPermissionResultListener permissionResult = (requestCode, grantResult) -> {
         if (requestCode != SHIZUKU_PERMISSION_REQUEST) return;
-        if (grantResult == PackageManager.PERMISSION_GRANTED) bindShizukuService();
+        if (grantResult == PackageManager.PERMISSION_GRANTED) {
+            ShizukuCommandClient.connect(this);
+            status.setText("Permiso concedido. Conectando Shizuku para resolución y FPS…");
+        }
         else status.setText("Shizuku no concedió permiso. No se modificó la pantalla.");
-    };
-    private final ServiceConnection shizukuConnection = new ServiceConnection() {
-        @Override public void onServiceConnected(ComponentName name, IBinder binder) {
-            shizukuService = IDisplayCommandService.Stub.asInterface(binder);
-            updateShizukuButton();
-            status.setText("Shizuku conectado en modo ADB (UID 2000). Ya puedes aplicar resolución sin root.");
-        }
-        @Override public void onServiceDisconnected(ComponentName name) {
-            shizukuService = null;
-            shizukuBound = false;
-            updateShizukuButton();
-            status.setText("Se perdió la conexión con Shizuku. Vuelve a conectarlo antes de aplicar cambios.");
-        }
     };
     private final android.os.Handler safetyHandler = new android.os.Handler();
     private final Runnable rollbackTask = () -> {
@@ -143,10 +124,6 @@ public class DisplayTuningActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(root);
         setContentView(scroll);
-        shizukuArgs = new Shizuku.UserServiceArgs(
-                new ComponentName(getPackageName(), DisplayCommandService.class.getName()))
-                .daemon(false).processNameSuffix("display-command")
-                .debuggable(BuildConfig.DEBUG).version(BuildConfig.VERSION_CODE);
         Shizuku.addBinderReceivedListenerSticky(binderReceived);
         Shizuku.addBinderDeadListener(binderDead);
         Shizuku.addRequestPermissionResultListener(permissionResult);
@@ -194,51 +171,30 @@ public class DisplayTuningActivity extends Activity {
                 status.setText("Shizuku está ejecutándose como Root. Para este modo sin root, reinícialo desde Depuración inalámbrica (UID shell 2000).");
                 return;
             }
-            if (shizukuService != null) {
-                updateShizukuButton();
-                status.setText("Shizuku ya está conectado en modo ADB sin root.");
-                return;
-            }
-            if (!shizukuBound) {
-                shizukuBound = true;
-                Shizuku.bindUserService(shizukuArgs, shizukuConnection);
-                status.setText("Conectando el servicio de comandos de pantalla…");
-            }
+            ShizukuCommandClient.connect(this);
+            status.setText("Conectando Shizuku en modo ADB sin root para resolución y FPS…");
         } catch (Throwable error) {
-            shizukuBound = false;
             status.setText("No se pudo iniciar el servicio Shizuku: " + error.getClass().getSimpleName());
         }
     }
 
     private void updateShizukuButton() {
         if (shizukuButton == null) return;
-        shizukuButton.setText(shizukuService != null
+        shizukuButton.setText(ShizukuCommandClient.isConnected()
                 ? "SHIZUKU CONECTADO · ADB SIN ROOT"
                 : "CONECTAR SHIZUKU · SIN ROOT");
-        shizukuButton.setEnabled(shizukuService == null);
+        shizukuButton.setEnabled(!ShizukuCommandClient.isConnected());
     }
 
     private String runDisplayCommand(String command, long timeoutMs) {
         if (RootShell.isRootMode()) return RootShell.run(command, timeoutMs);
-        IDisplayCommandService service = shizukuService;
-        if (service == null) return null;
-        try {
-            if (!Shizuku.pingBinder() || Shizuku.getUid() != 2000
-                    || Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) return null;
-            return service.execute(command, timeoutMs);
-        } catch (RemoteException | RuntimeException error) {
-            return null;
-        }
+        return ShizukuCommandClient.execute(command, timeoutMs);
     }
 
     @Override protected void onDestroy() {
         Shizuku.removeBinderReceivedListener(binderReceived);
         Shizuku.removeBinderDeadListener(binderDead);
         Shizuku.removeRequestPermissionResultListener(permissionResult);
-        if (shizukuBound) {
-            try { Shizuku.unbindUserService(shizukuArgs, shizukuConnection, true); }
-            catch (Throwable ignored) { }
-        }
         super.onDestroy();
     }
 

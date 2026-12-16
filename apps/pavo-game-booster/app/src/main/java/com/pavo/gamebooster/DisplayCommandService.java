@@ -12,16 +12,30 @@ import java.util.regex.Pattern;
 public final class DisplayCommandService extends IDisplayCommandService.Stub {
     private static final Pattern DISPLAY_COMMAND = Pattern.compile(
             "wm (?:size|density) (?:reset|[0-9]+(?:x[0-9]+)?)");
+    private static final Pattern LATENCY_COMMAND = Pattern.compile(
+            "dumpsys SurfaceFlinger --latency '[A-Za-z0-9_./:@#()\\[\\] +,=%-]{1,300}'");
+    private static final String[] FPS_COMMANDS = {
+            "dumpsys window windows",
+            "dumpsys activity activities",
+            "dumpsys SurfaceFlinger --timestats -clear -enable",
+            "dumpsys SurfaceFlinger --timestats -disable",
+            "dumpsys SurfaceFlinger --timestats -dump",
+            "dumpsys SurfaceFlinger --list"
+    };
 
     @Override public String execute(String command, long timeoutMs) throws RemoteException {
         // This service is deliberately ADB/shell-only. Root remains an explicit,
         // separate choice in DisplayTuningActivity.
-        if (android.os.Process.myUid() != 2000 || command == null || command.length() > 160) return null;
-        if (!"wm size; wm density".equals(command)) {
+        if (android.os.Process.myUid() != 2000 || command == null || command.length() > 512) return null;
+        if (!"wm size; wm density".equals(command) && !isFpsCommand(command)) {
             String[] commands = command.split("&&", -1);
-            if (commands.length == 0 || commands.length > 2) return null;
-            for (String part : commands) {
-                if (!DISPLAY_COMMAND.matcher(part.trim()).matches()) return null;
+            if (LATENCY_COMMAND.matcher(command).matches()) {
+                // SurfaceFlinger layer names are constrained by the expression above.
+            } else {
+                if (commands.length == 0 || commands.length > 2) return null;
+                for (String part : commands) {
+                    if (!DISPLAY_COMMAND.matcher(part.trim()).matches()) return null;
+                }
             }
         }
 
@@ -33,8 +47,8 @@ public final class DisplayCommandService extends IDisplayCommandService.Stub {
                 StringBuilder text = new StringBuilder();
                 try (BufferedReader reader = new BufferedReader(new InputStreamReader(running.getInputStream()))) {
                     String line;
-                    while ((line = reader.readLine()) != null && text.length() < 8192) {
-                        text.append(line).append('\n');
+                    while ((line = reader.readLine()) != null) {
+                        if (text.length() < 65536) text.append(line).append('\n');
                     }
                 }
                 return text.toString();
@@ -62,6 +76,11 @@ public final class DisplayCommandService extends IDisplayCommandService.Stub {
             if (process != null) process.destroy();
             return null;
         }
+    }
+
+    private boolean isFpsCommand(String command) {
+        for (String allowed : FPS_COMMANDS) if (allowed.equals(command)) return true;
+        return false;
     }
 
     @Override public void destroy() {
