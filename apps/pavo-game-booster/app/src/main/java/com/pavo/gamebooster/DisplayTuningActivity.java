@@ -20,7 +20,10 @@ public class DisplayTuningActivity extends Activity {
     private android.content.SharedPreferences prefs, backup;
     private final android.os.Handler safetyHandler = new android.os.Handler();
     private final Runnable rollbackTask = () -> {
-        if (backup.getBoolean("saved", false)) {
+        // A saved manual backup is not necessarily an unconfirmed change.
+        // Only the explicit pending flag authorizes the timed rollback.
+        if (backup.getBoolean("saved", false) && backup.getBoolean("pending_confirmation", false)) {
+            backup.edit().putBoolean("pending_confirmation", false).apply();
             status.setText("Tiempo agotado: restaurando automáticamente la pantalla…");
             restore();
         }
@@ -188,10 +191,15 @@ public class DisplayTuningActivity extends Activity {
     private String value(EditText e){return e.getText().toString().trim();}
 
     private boolean saveOriginal() {
-        if(backup.getBoolean("saved",false)) return true;
+        // Keep the original snapshot while a change is awaiting confirmation.
+        // Once confirmed, the next apply must snapshot the then-current values,
+        // not reuse the stale backup from the previous resolution change.
+        if (backup.getBoolean("saved", false)
+                && backup.getBoolean("pending_confirmation", false)) return true;
         String current=RootShell.run("wm size; wm density",5000);
         if(current==null){status.setText("No se pudo obtener Root. No se aplicó ningún cambio.");return false;}
-        backup.edit().putBoolean("saved",true).putString("size",overrideValue(current,"size"))
+        backup.edit().putBoolean("saved",true).putBoolean("pending_confirmation",true)
+                .putString("size",overrideValue(current,"size"))
                 .putString("density",overrideValue(current,"density")).apply();
         return true;
     }
@@ -243,11 +251,15 @@ public class DisplayTuningActivity extends Activity {
     }
 
     private void confirmChange() {
-        if (!backup.getBoolean("saved",false)) {
+        if (!backup.getBoolean("saved",false)
+                || !backup.getBoolean("pending_confirmation", false)) {
             status.setText("No hay un cambio pendiente de confirmación.");
             return;
         }
         safetyHandler.removeCallbacks(rollbackTask);
+        // Preserve the snapshot for the manual RESTORE button, but mark it as
+        // no longer eligible for automatic rollback.
+        backup.edit().putBoolean("pending_confirmation", false).apply();
         status.setText("Cambio confirmado. Android conservará la resolución y el DPI elegidos.");
     }
 
