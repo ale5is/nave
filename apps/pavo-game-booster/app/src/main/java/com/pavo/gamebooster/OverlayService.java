@@ -39,7 +39,7 @@ public class OverlayService extends Service {
     private int downX, downY;
     private boolean moved;
     private float appliedTextSize = -1f;
-    private ScreenCaptureFpsMonitor screenCaptureMonitor;
+    private volatile ScreenCaptureFpsMonitor screenCaptureMonitor;
     private volatile String screenCaptureFps = "FPS --";
     private static final String EXTRA_PROJECTION_RESULT = "pavo_projection_result";
     private static final String EXTRA_PROJECTION_DATA = "pavo_projection_data";
@@ -199,8 +199,9 @@ public class OverlayService extends Service {
             int type = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE;
             if (hasProjection) type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION;
             startForeground(41, notification(), type);
-        } else if (Build.VERSION.SDK_INT >= 29 && hasProjection) {
-            startForeground(41, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+        } else if (Build.VERSION.SDK_INT >= 29) {
+            int type = hasProjection ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION : 0;
+            startForeground(41, notification(), type);
         } else {
             startForeground(41, notification());
         }
