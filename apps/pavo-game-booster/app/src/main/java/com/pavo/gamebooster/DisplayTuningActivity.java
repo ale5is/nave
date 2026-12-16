@@ -15,12 +15,12 @@ import java.util.regex.Pattern;
 
 public class DisplayTuningActivity extends Activity {
     private EditText width, height, density;
-    private TextView info;
+    private TextView info, status;
     private android.content.SharedPreferences prefs;
     private final android.os.Handler safetyHandler = new android.os.Handler();
     private final Runnable rollbackTask = () -> {
         if (prefs.getBoolean("saved", false)) {
-            info.setText("Tiempo agotado: restaurando automáticamente la pantalla…");
+            status.setText("Tiempo agotado: restaurando automáticamente la pantalla…");
             restore();
         }
     };
@@ -41,14 +41,21 @@ public class DisplayTuningActivity extends Activity {
 
         info = new TextView(this);
         info.setTextColor(0xFFEAF2FF);
-        info.setPadding(0,16,0,16);
+        info.setPadding(0,16,0,8);
         root.addView(info);
+
+        status = new TextView(this);
+        status.setTextColor(0xFFFFD18A);
+        status.setPadding(0,4,0,12);
+        root.addView(status);
 
         width = field("Ancho en píxeles");
         height = field("Alto en píxeles");
         density = field("Densidad DPI");
         root.addView(width); root.addView(height); root.addView(density);
 
+        addButton(root,"PERFIL 720p VERTICAL",v -> setProfile(720,1280));
+        addButton(root,"PERFIL 1080p VERTICAL",v -> setProfile(1080,1920));
         addButton(root,"APLICAR RESOLUCIÓN + DPI",v -> apply());
         addButton(root,"SOLO RESOLUCIÓN",v -> applySize());
         addButton(root,"SOLO DENSIDAD",v -> applyDensity());
@@ -57,7 +64,7 @@ public class DisplayTuningActivity extends Activity {
         addButton(root,"CONFIRMAR CAMBIO DE PANTALLA",v -> confirmChange());
 
         TextView note = new TextView(this);
-        note.setText("\nRequiere Root en esta versión. La pantalla puede quedar temporalmente ilegible con valores extremos. Se guarda el estado anterior antes del primer cambio.");
+        note.setText("\nEsta versión requiere Root (su). Antes de aplicar se guarda el override anterior. Cada cambio inicia una ventana de confirmación de 20 segundos; mantén esta pantalla abierta para permitir la reversión automática. Los perfiles solo rellenan los campos: no aplican cambios por sí solos.");
         note.setTextColor(0xFFFFD18A);
         root.addView(note);
         ScrollView scroll = new ScrollView(this);
@@ -84,6 +91,12 @@ public class DisplayTuningActivity extends Activity {
         root.addView(b);
     }
 
+    private void setProfile(int w, int h) {
+        width.setText(String.valueOf(w));
+        height.setText(String.valueOf(h));
+        status.setText("Perfil cargado. Revisa los valores y pulsa Aplicar cuando estés listo.");
+    }
+
     private void apply() {
         if (!validSize() || !validDensity()) return;
         if (!saveOriginal()) return;
@@ -104,13 +117,13 @@ public class DisplayTuningActivity extends Activity {
 
     private boolean validSize() {
         int w=number(width), h=number(height);
-        if(w<320||w>7680||h<320||h>7680){info.setText("Resolución inválida. Rango permitido: 320–7680 px por eje.");return false;}
+        if(w<320||w>7680||h<320||h>7680){status.setText("Resolución inválida. Rango permitido: 320–7680 px por eje.");return false;}
         return true;
     }
 
     private boolean validDensity() {
         int d=number(density);
-        if(d<80||d>1000){info.setText("DPI inválidos. Rango permitido: 80–1000.");return false;}
+        if(d<80||d>1000){status.setText("DPI inválidos. Rango permitido: 80–1000.");return false;}
         return true;
     }
 
@@ -123,24 +136,25 @@ public class DisplayTuningActivity extends Activity {
         if(prefs.getBoolean("saved",false)) return true;
         String size=RootShell.run("wm size",3000);
         String dpi=RootShell.run("wm density",3000);
-        if(size==null||dpi==null){info.setText("No se pudo obtener acceso Root. No se aplicó ningún cambio.");return false;}
+        if(size==null||dpi==null){status.setText("No se pudo obtener acceso Root. No se aplicó ningún cambio.");return false;}
         prefs.edit().putBoolean("saved",true).putString("size",overrideValue(size,"size"))
                 .putString("density",overrideValue(dpi,"density")).apply();
         return true;
     }
 
     private String overrideValue(String dump,String type) {
-        Matcher m=Pattern.compile("Override " + type + ":\\\\s*([0-9]+(?:x[0-9]+)?)").matcher(dump);
+        Matcher m=Pattern.compile("Override " + type + ":\\s*([0-9]+(?:x[0-9]+)?)").matcher(dump);
         return m.find()?m.group(1):"reset";
     }
 
     private void restore() {
-        if(!prefs.getBoolean("saved",false)){info.setText("No hay valores guardados.");return;}
+        if(!prefs.getBoolean("saved",false)){status.setText("No hay valores guardados.");return;}
         String s=prefs.getString("size","reset"), d=prefs.getString("density","reset");
         executeWithBackup("wm size " + safe(s) + " && wm density " + safe(d));
     }
 
     private void resetPhysical() {
+        if (!saveOriginal()) return;
         executeWithBackup("wm size reset && wm density reset");
     }
 
@@ -158,30 +172,31 @@ public class DisplayTuningActivity extends Activity {
     }
 
     private void runCommand(String command, boolean clearBackupOnSuccess) {
-        info.setText("Aplicando cambios…");
+        status.setText("Aplicando cambios…");
         new Thread(() -> {
             String result=RootShell.run(command,7000);
             runOnUiThread(() -> {
                 if (result == null) {
-                    info.setText("No se pudo aplicar. Se conservó el respaldo anterior.");
+                    status.setText("No se pudo aplicar. Se conservó el respaldo anterior.");
                 } else {
                     if (clearBackupOnSuccess) {
                         safetyHandler.removeCallbacks(rollbackTask);
                         prefs.edit().clear().apply();
+                        status.setText("Restauración aplicada.");
                     } else {
                         safetyHandler.removeCallbacks(rollbackTask);
                         safetyHandler.postDelayed(rollbackTask, 20000);
+                        status.setText("Cambio aplicado. Tienes 20 segundos para confirmarlo; si no, se intentará restaurar automáticamente.");
                     }
-                    info.setText(clearBackupOnSuccess ? "Restauración aplicada." : "Cambio aplicado. Tienes 20 segundos para confirmarlo; si no, se restaurará automáticamente.");
+                    showCurrent();
                 }
-                showCurrent();
             });
         },"PavoDisplayCommand").start();
     }
 
     private void confirmChange() {
         safetyHandler.removeCallbacks(rollbackTask);
-        info.setText("Cambio confirmado. El respaldo original se conserva para restaurarlo manualmente.");
+        status.setText("Cambio confirmado. El respaldo original se conserva para restaurarlo manualmente.");
     }
 
     private void showCurrent() {
@@ -189,10 +204,15 @@ public class DisplayTuningActivity extends Activity {
         WindowManager wm=(WindowManager)getSystemService(WINDOW_SERVICE);
         Display display=wm.getDefaultDisplay();
         display.getRealMetrics(dm);
-        info.setText("Pantalla actual: "+dm.widthPixels+" × "+dm.heightPixels+" px · "+dm.densityDpi+" DPI\\n"+
-                "El cambio por comandos wm requiere Root en esta versión.");
+        info.setText("Pantalla detectada: "+dm.widthPixels+" × "+dm.heightPixels+" px · "+dm.densityDpi+" DPI\n"+
+                "El ajuste global se realiza con wm y requiere permisos privilegiados.");
         if(width.getText().length()==0) width.setText(String.valueOf(dm.widthPixels));
         if(height.getText().length()==0) height.setText(String.valueOf(dm.heightPixels));
         if(density.getText().length()==0) density.setText(String.valueOf(dm.densityDpi));
+    }
+
+    @Override protected void onDestroy() {
+        safetyHandler.removeCallbacks(rollbackTask);
+        super.onDestroy();
     }
 }
