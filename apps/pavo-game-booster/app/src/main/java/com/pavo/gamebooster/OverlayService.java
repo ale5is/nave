@@ -46,7 +46,6 @@ public class OverlayService extends Service {
 
     private void startSampling() {
         worker = Executors.newSingleThreadScheduledExecutor();
-        worker.execute(FpsReader::start);
         worker.scheduleAtFixedRate(() -> {
             SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
             StringBuilder snapshot = new StringBuilder();
@@ -54,8 +53,11 @@ public class OverlayService extends Service {
                 appendLine(snapshot, "MODO", RootShell.isRootMode() ? "ROOT · MAGISK" : "SIN ROOT");
             }
             if (prefs.getBoolean("show_fps", true)) {
+                FpsReader.start();
                 String fps = FpsReader.sample();
                 appendLine(snapshot, "FPS", fps == null ? "sin datos" : fps.replaceFirst("^FPS\\s*", ""));
+            } else {
+                FpsReader.stop();
             }
             if (prefs.getBoolean("show_ram", true)) appendLine(snapshot, "RAM", DeviceMetrics.memory(this));
             if (prefs.getBoolean("show_cpu", true)) appendLine(snapshot, "CPU", DeviceMetrics.cpu());
