@@ -6,12 +6,15 @@ import android.app.NotificationManager;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.PixelFormat;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.provider.Settings;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.WindowManager;
 import android.widget.TextView;
 import java.util.concurrent.Executors;
@@ -20,10 +23,15 @@ import java.util.concurrent.TimeUnit;
 
 public class OverlayService extends Service {
     private static final String CHANNEL = "pavo_monitor";
+    private static final String PREFS = "pavo_overlay";
     private WindowManager wm;
     private TextView view;
+    private WindowManager.LayoutParams params;
     private final Handler main = new Handler();
     private ScheduledExecutorService worker;
+    private float downRawX, downRawY;
+    private int downX, downY;
+    private boolean moved;
 
     @Override public void onCreate() {
         super.onCreate();
@@ -43,9 +51,9 @@ public class OverlayService extends Service {
             String freq = DeviceMetrics.frequency();
             String gpu = DeviceMetrics.gpu();
             String temp = DeviceMetrics.temperature();
-            String snapshot = fps + "\n" + cpu + "\n" + freq + "\n" + gpu + "\n" + temp;
+            String snapshot = "PAVO · MANTÉN Y ARRASTRA\n" + fps + "\n" + cpu + "\n" + freq + "\n" + gpu + "\n" + temp;
             main.post(() -> { if (view != null) view.setText(snapshot); });
-        }, 2, 5, TimeUnit.SECONDS);
+        }, 1, 5, TimeUnit.SECONDS);
     }
 
     private void showOverlay() {
@@ -53,19 +61,46 @@ public class OverlayService extends Service {
         view = new TextView(this);
         view.setTextColor(0xFFFFFFFF);
         view.setTextSize(12);
-        view.setPadding(16, 12, 16, 12);
-        view.setBackgroundColor(0xDD142238);
-        view.setText("PAVO MONITOR\nMidiendo…");
+        view.setPadding(16, 14, 16, 14);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xE6162438);
+        bg.setCornerRadius(18f);
+        bg.setStroke(1, 0xFF4B78A8);
+        view.setBackground(bg);
+        view.setText("PAVO · MANTÉN Y ARRASTRA\nPreparando monitor…");
         int type = Build.VERSION.SDK_INT >= 26
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 : WindowManager.LayoutParams.TYPE_PHONE;
-        WindowManager.LayoutParams p = new WindowManager.LayoutParams(
+        params = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
                 type, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT);
-        p.gravity = Gravity.TOP | Gravity.END;
-        p.x = 12; p.y = 100;
-        try { wm.addView(view, p); } catch (Exception e) { view = null; stopSelf(); }
+        params.gravity = Gravity.TOP | Gravity.START;
+        SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
+        params.x = Math.max(0, p.getInt("x", 16));
+        params.y = Math.max(0, p.getInt("y", 120));
+        view.setOnTouchListener((v, event) -> {
+            switch (event.getAction()) {
+                case MotionEvent.ACTION_DOWN:
+                    downRawX = event.getRawX(); downRawY = event.getRawY();
+                    downX = params.x; downY = params.y; moved = false;
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    int dx = (int)(event.getRawX() - downRawX);
+                    int dy = (int)(event.getRawY() - downRawY);
+                    if (Math.abs(dx) + Math.abs(dy) > 6) moved = true;
+                    params.x = Math.max(0, downX + dx);
+                    params.y = Math.max(0, downY + dy);
+                    try { wm.updateViewLayout(view, params); } catch (Exception ignored) {}
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    if (moved) getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                            .putInt("x", params.x).putInt("y", params.y).apply();
+                    return true;
+            }
+            return true;
+        });
+        try { wm.addView(view, params); } catch (Exception e) { view = null; stopSelf(); }
     }
 
     private void createChannel() {
