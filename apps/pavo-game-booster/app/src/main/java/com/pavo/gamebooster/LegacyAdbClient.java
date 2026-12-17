@@ -255,7 +255,8 @@ public final class LegacyAdbClient {
 
     private static boolean isAllowed(String command) {
         if (command == null || command.length() > 512) return false;
-        if ("id".equals(command) || "wm size; wm density".equals(command)) return true;
+        if ("id".equals(command) || "wm size; wm density".equals(command)
+                || "pm trim-caches 999G".equals(command)) return true;
         for (String allowed : FPS_COMMANDS) if (allowed.equals(command)) return true;
         if (APP_COMMAND.matcher(command).matches() || LATENCY.matcher(command).matches()) return true;
         String[] parts = command.split("&&", -1);

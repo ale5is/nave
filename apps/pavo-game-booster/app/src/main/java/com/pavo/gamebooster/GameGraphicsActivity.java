@@ -19,7 +19,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
-public class GameGraphicsActivity extends Activity {
+public class GameGraphicsActivity extends LocalizedActivity {
     private Spinner games;
     private Spinner fps;
     private SeekBar scale;
@@ -37,7 +37,7 @@ public class GameGraphicsActivity extends Activity {
         root.setBackgroundColor(0xFF101827);
 
         TextView title = new TextView(this);
-        title.setText("PERFILES GRÁFICOS POR JUEGO");
+        title.setText(tr("PERFILES GRÁFICOS POR JUEGO"));
         title.setTextColor(0xFFFFFFFF);
         title.setTextSize(22);
         root.addView(title);
@@ -48,14 +48,14 @@ public class GameGraphicsActivity extends Activity {
         root.addView(status);
 
         TextView gameLabel = new TextView(this);
-        gameLabel.setText("Juego o aplicación");
+        gameLabel.setText(tr("Juego o aplicación"));
         gameLabel.setTextColor(0xFFFFFFFF);
         root.addView(gameLabel);
         games = new Spinner(this);
         root.addView(games);
 
         TextView scaleTitle = new TextView(this);
-        scaleTitle.setText("Resolución interna del juego (escala de renderizado)");
+        scaleTitle.setText(tr("Resolución interna del juego (escala de renderizado)"));
         scaleTitle.setTextColor(0xFFFFFFFF);
         root.addView(scaleTitle);
         scaleLabel = new TextView(this);
@@ -67,7 +67,7 @@ public class GameGraphicsActivity extends Activity {
         scale.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar,int value,boolean user) {
                 int percent = 70 + value;
-                scaleLabel.setText(percent + "% · menor escala = menor carga GPU y nitidez");
+                scaleLabel.setText(percent + "% · " + tr("menor escala = menor carga GPU y nitidez"));
             }
             @Override public void onStartTrackingTouch(SeekBar bar) {}
             @Override public void onStopTrackingTouch(SeekBar bar) {}
@@ -75,7 +75,7 @@ public class GameGraphicsActivity extends Activity {
         root.addView(scale);
 
         TextView fpsLabel = new TextView(this);
-        fpsLabel.setText("Límite de FPS (intervención Android 13+)");
+        fpsLabel.setText(tr("Límite de FPS (intervención Android 13+)"));
         fpsLabel.setTextColor(0xFFFFFFFF);
         root.addView(fpsLabel);
         fps = new Spinner(this);
@@ -84,12 +84,12 @@ public class GameGraphicsActivity extends Activity {
         fps.setSelection(3);
         root.addView(fps);
 
-        addButton(root,"APLICAR · RENDIMIENTO",v -> applyProfile("performance"));
-        addButton(root,"APLICAR · AHORRO DE BATERÍA",v -> applyProfile("battery"));
-        addButton(root,"RESTAURAR PERFIL ANTERIOR",v -> restoreProfile());
+        addButton(root,tr("APLICAR · RENDIMIENTO"),v -> applyProfile("performance"));
+        addButton(root,tr("APLICAR · AHORRO DE BATERÍA"),v -> applyProfile("battery"));
+        addButton(root,tr("RESTAURAR PERFIL ANTERIOR"),v -> restoreProfile());
 
         TextView note = new TextView(this);
-        note.setText("\nEsta sección usa las intervenciones oficiales Android Game Mode: reducción del búfer de renderizado por juego y limitación de FPS cuando el dispositivo lo admite. Requiere Root en esta versión. Está disponible solo en determinados equipos Android 12 y, de forma más amplia, Android 13+. Reinicia el juego para que se aplique la escala. No modifica texturas, shaders ni el controlador OpenGL.");
+        note.setText("\n" + tr("Esta sección usa las intervenciones oficiales Android Game Mode: reducción del búfer de renderizado por juego y limitación de FPS cuando el dispositivo lo admite. Requiere Root en esta versión. Está disponible solo en determinados equipos Android 12 y, de forma más amplia, Android 13+. Reinicia el juego para que se aplique la escala. No modifica texturas, shaders ni el controlador OpenGL."));
         note.setTextColor(0xFFFFD18A);
         root.addView(note);
 
@@ -98,17 +98,17 @@ public class GameGraphicsActivity extends Activity {
         setContentView(scroll);
         loadGames();
         if (Build.VERSION.SDK_INT < 31) {
-            status.setText("Este dispositivo usa Android " + Build.VERSION.SDK_INT +
-                    ". Las intervenciones Game Mode requieren Android 12 o posterior; no se aplicarán.");
+            status.setText(tr("Este dispositivo usa Android ") + Build.VERSION.SDK_INT +
+                    tr(". Las intervenciones Game Mode requieren Android 12 o posterior; no se aplicarán."));
         } else {
-            status.setText("Android " + Build.VERSION.SDK_INT +
-                    ". La disponibilidad depende del fabricante, del juego y de las intervenciones del sistema.");
+            status.setText(tr("Android ") + Build.VERSION.SDK_INT +
+                    tr(". La disponibilidad depende del fabricante, del juego y de las intervenciones del sistema."));
         }
     }
 
     private void addButton(LinearLayout root,String text,View.OnClickListener listener) {
         Button button = new Button(this);
-        button.setText(text);
+        button.setText(tr(text));
         button.setOnClickListener(listener);
         root.addView(button);
     }
@@ -141,12 +141,12 @@ public class GameGraphicsActivity extends Activity {
 
     private void applyProfile(String mode) {
         if (Build.VERSION.SDK_INT < 31) {
-            status.setText("No compatible: Android 12+ es necesario para Game Mode.");
+            status.setText(tr("No compatible: Android 12+ es necesario para Game Mode."));
             return;
         }
         String pkg = selectedPackage();
         if (pkg == null) {
-            status.setText("No hay un juego seleccionado.");
+            status.setText(tr("No hay un juego seleccionado."));
             return;
         }
         int percent = 70 + scale.getProgress();
@@ -155,11 +155,11 @@ public class GameGraphicsActivity extends Activity {
         String config = String.format(Locale.US,
                 "mode=2,downscaleFactor=%.2f,fps=%d:mode=3,downscaleFactor=%.2f,fps=30",
                 factor,selectedFps,factor);
-        status.setText("Guardando perfil para " + pkg + "…");
+        status.setText(tr("Guardando perfil para ") + pkg + "…");
         new Thread(() -> {
             String old = RootShell.run("device_config get game_overlay " + pkg,5000);
             if (old == null) {
-                runOnUiThread(() -> status.setText("No se pudo leer la configuración del sistema. Hace falta Root autorizado."));
+                runOnUiThread(() -> status.setText(tr("No se pudo leer la configuración del sistema. Hace falta Root autorizado.")));
                 return;
             }
             if (!backups.contains(pkg)) {
@@ -169,12 +169,12 @@ public class GameGraphicsActivity extends Activity {
             String activate = write == null ? null : RootShell.run("cmd game mode " + mode + " " + pkg,7000);
             runOnUiThread(() -> {
                 if (write == null) {
-                    status.setText("El sistema rechazó la configuración Game Mode. No se confirmó ningún cambio.");
+                    status.setText(tr("El sistema rechazó la configuración Game Mode. No se confirmó ningún cambio."));
                 } else if (activate == null) {
-                    status.setText("Se guardó la intervención de escala/FPS, pero el dispositivo no aceptó cambiar al modo " + mode + ". Comprueba la compatibilidad del fabricante.");
+                    status.setText(tr("Se guardó la intervención de escala/FPS, pero el dispositivo no aceptó cambiar al modo ") + mode + tr(". Comprueba la compatibilidad del fabricante."));
                 } else {
-                    status.setText("Perfil enviado para " + pkg + ": escala " + percent +
-                            "% y FPS rendimiento " + selectedFps + ". Cierra y vuelve a abrir el juego. No todos los fabricantes aplican estas intervenciones.");
+                    status.setText(tr("Perfil enviado para ") + pkg + tr(": escala ") + percent +
+                            tr("% y FPS rendimiento ") + selectedFps + tr(". Cierra y vuelve a abrir el juego. No todos los fabricantes aplican estas intervenciones."));
                 }
             });
         },"PavoGameGraphics").start();
@@ -183,21 +183,21 @@ public class GameGraphicsActivity extends Activity {
     private void restoreProfile() {
         String pkg = selectedPackage();
         if (pkg == null || !backups.contains(pkg)) {
-            status.setText("No hay un respaldo de perfil para este juego.");
+            status.setText(tr("No hay un respaldo de perfil para este juego."));
             return;
         }
         String old = backups.getString(pkg,"null");
         String command = "null".equals(old) || old.isEmpty()
                 ? "device_config delete game_overlay " + pkg
                 : "device_config put game_overlay " + pkg + " '" + old.replace("'","") + "'";
-        status.setText("Restaurando perfil anterior…");
+        status.setText(tr("Restaurando perfil anterior…"));
         new Thread(() -> {
             String result = RootShell.run(command + " && cmd game mode standard " + pkg,7000);
             runOnUiThread(() -> {
-                if (result == null) status.setText("No se pudo confirmar la restauración. El respaldo se conserva.");
+                if (result == null) status.setText(tr("No se pudo confirmar la restauración. El respaldo se conserva."));
                 else {
                     backups.edit().remove(pkg).apply();
-                    status.setText("Perfil anterior restaurado para " + pkg + ".");
+                    status.setText(tr("Perfil anterior restaurado para ") + pkg + ".");
                 }
             });
         },"PavoGameGraphicsRestore").start();

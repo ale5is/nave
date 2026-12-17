@@ -20,7 +20,7 @@ import javax.microedition.khronos.egl.EGLContext;
 import javax.microedition.khronos.egl.EGLDisplay;
 import javax.microedition.khronos.egl.EGLSurface;
 
-public class OpenGlDiagnosticsActivity extends Activity {
+public class OpenGlDiagnosticsActivity extends LocalizedActivity {
     private TextView output;
     private String report = "Diagnóstico pendiente.";
 
@@ -32,24 +32,24 @@ public class OpenGlDiagnosticsActivity extends Activity {
         root.setBackgroundColor(0xFF101827);
 
         TextView title = new TextView(this);
-        title.setText("DIAGNÓSTICO OPENGL ES");
+        title.setText(tr("DIAGNÓSTICO OPENGL ES"));
         title.setTextColor(0xFFFFFFFF);
         title.setTextSize(22);
         root.addView(title);
 
         TextView explanation = new TextView(this);
-        explanation.setText("Consulta el controlador gráfico real, la versión GLES, los límites y los formatos de textura que anuncia. Esta pantalla no modifica el juego ni fuerza formatos incompatibles.");
+        explanation.setText(tr("Consulta el controlador gráfico real, la versión GLES, los límites y los formatos de textura que anuncia. Esta pantalla no modifica el juego ni fuerza formatos incompatibles."));
         explanation.setTextColor(0xFFEAF2FF);
         explanation.setPadding(0, 12, 0, 12);
         root.addView(explanation);
 
         Button refresh = new Button(this);
-        refresh.setText("ANALIZAR CONTROLADOR");
+        refresh.setText(tr("ANALIZAR CONTROLADOR"));
         refresh.setOnClickListener(v -> runDiagnostics());
         root.addView(refresh);
 
         Button copy = new Button(this);
-        copy.setText("COPIAR INFORME");
+        copy.setText(tr("COPIAR INFORME"));
         copy.setOnClickListener(v -> {
             ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
             if (clipboard != null) {
@@ -64,7 +64,7 @@ public class OpenGlDiagnosticsActivity extends Activity {
         output.setTextSize(14);
         output.setTextIsSelectable(true);
         output.setPadding(0, 16, 0, 16);
-        output.setText("Preparado. Pulsa ANALIZAR CONTROLADOR.");
+        output.setText(tr("Preparado. Pulsa ANALIZAR CONTROLADOR."));
         root.addView(output);
 
         ScrollView scroll = new ScrollView(this);
@@ -73,7 +73,7 @@ public class OpenGlDiagnosticsActivity extends Activity {
     }
 
     private void runDiagnostics() {
-        output.setText("Creando contexto EGL temporal y consultando el controlador…");
+        output.setText(tr("Creando contexto EGL temporal y consultando el controlador…"));
         new Thread(() -> {
             String result = inspectGles();
             report = result;

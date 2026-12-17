@@ -20,7 +20,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 
-public class GlesLayerActivity extends Activity {
+public class GlesLayerActivity extends LocalizedActivity {
     private static final String PREFS = "pavo_gles_layer";
     private static final String PROFILE_PREFS = "pavo_gles_profiles";
     private static final String[] KEYS = {
@@ -41,19 +41,19 @@ public class GlesLayerActivity extends Activity {
         root.setBackgroundColor(0xFF101827);
 
         TextView title = new TextView(this);
-        title.setText("CAPA GLES NATIVA · ROOT");
+        title.setText(tr("CAPA GLES NATIVA · ROOT"));
         title.setTextColor(0xFFFFFFFF);
         title.setTextSize(21);
         root.addView(title);
 
         TextView info = new TextView(this);
-        info.setText("Capa experimental para Android 10/API 29+. Requiere Root y que Android autorice capas externas para el juego: que sea depurable, incluya el opt-in del manifiesto o se ejecute en userdebug/eng. Root por sí solo no habilita juegos comerciales en una ROM user. Las escalas 75%/50%/25% solo procesan llamadas glTexImage2D/glTexSubImage2D RGB/RGBA sin comprimir en GLES 2.0; no cubre todos los caminos de carga de texturas y puede causar incompatibilidades o pérdida de calidad. Cierra por completo el juego anterior antes de cambiar el perfil y reinicia el nuevo después de activarlo. Los perfiles se guardan por aplicación, pero solo puede haber un juego activo a la vez porque los ajustes del cargador son globales.");
+        info.setText(tr("Capa experimental para Android 10/API 29+. Requiere Root y que Android autorice capas externas para el juego: que sea depurable, incluya el opt-in del manifiesto o se ejecute en userdebug/eng. Root por sí solo no habilita juegos comerciales en una ROM user. Las escalas 75%/50%/25% solo procesan llamadas glTexImage2D/glTexSubImage2D RGB/RGBA sin comprimir en GLES 2.0; no cubre todos los caminos de carga de texturas y puede causar incompatibilidades o pérdida de calidad. Cierra por completo el juego anterior antes de cambiar el perfil y reinicia el nuevo después de activarlo. Los perfiles se guardan por aplicación, pero solo puede haber un juego activo a la vez porque los ajustes del cargador son globales."));
         info.setTextColor(0xFFEAF2FF);
         info.setPadding(0, 12, 0, 12);
         root.addView(info);
 
         Button diagnostics = new Button(this);
-        diagnostics.setText("ABRIR DIAGNÓSTICO DE GPU Y FORMATOS");
+        diagnostics.setText(tr("ABRIR DIAGNÓSTICO DE GPU Y FORMATOS"));
         diagnostics.setOnClickListener(v -> startActivity(new Intent(this, OpenGlDiagnosticsActivity.class)));
         root.addView(diagnostics);
 
@@ -61,7 +61,7 @@ public class GlesLayerActivity extends Activity {
         root.addView(games);
 
         TextView scaleLabel = new TextView(this);
-        scaleLabel.setText("ESCALA EXPERIMENTAL DE TEXTURAS");
+        scaleLabel.setText(tr("ESCALA EXPERIMENTAL DE TEXTURAS"));
         scaleLabel.setTextColor(0xFFEAF2FF);
         scaleLabel.setPadding(0, 14, 0, 4);
         root.addView(scaleLabel);
@@ -72,32 +72,32 @@ public class GlesLayerActivity extends Activity {
         root.addView(textureScale);
 
         Button saveProfile = new Button(this);
-        saveProfile.setText("GUARDAR PERFIL DE TEXTURAS PARA ESTE JUEGO");
+        saveProfile.setText(tr("GUARDAR PERFIL DE TEXTURAS PARA ESTE JUEGO"));
         saveProfile.setOnClickListener(v -> saveSelectedProfile());
         root.addView(saveProfile);
 
         Button compatibility = new Button(this);
-        compatibility.setText("VERIFICAR COMPATIBILIDAD DEL JUEGO");
+        compatibility.setText(tr("VERIFICAR COMPATIBILIDAD DEL JUEGO"));
         compatibility.setOnClickListener(v -> checkCompatibility());
         root.addView(compatibility);
 
         Button enable = new Button(this);
-        enable.setText("CONFIGURAR CAPA PARA ESTE JUEGO");
+        enable.setText(tr("CONFIGURAR CAPA PARA ESTE JUEGO"));
         enable.setOnClickListener(v -> enableLayer());
         root.addView(enable);
 
         Button launch = new Button(this);
-        launch.setText("ABRIR JUEGO SELECCIONADO");
+        launch.setText(tr("ABRIR JUEGO SELECCIONADO"));
         launch.setOnClickListener(v -> launchSelected());
         root.addView(launch);
 
         Button disable = new Button(this);
-        disable.setText("DESACTIVAR Y RESTAURAR AJUSTES");
+        disable.setText(tr("DESACTIVAR Y RESTAURAR AJUSTES"));
         disable.setOnClickListener(v -> disableLayer());
         root.addView(disable);
 
         Button logs = new Button(this);
-        logs.setText("VER LOGCAT DE LA CAPA PAVOGLES");
+        logs.setText(tr("VER LOGCAT DE LA CAPA PAVOGLES"));
         logs.setOnClickListener(v -> readLayerLogs());
         root.addView(logs);
 
@@ -161,7 +161,7 @@ public class GlesLayerActivity extends Activity {
     private void saveSelectedProfile() {
         String target = selectedPackage();
         if (target == null) {
-            status.setText("Selecciona primero un juego.");
+            status.setText(tr("Selecciona primero un juego."));
             return;
         }
         String scale = textureScale.getSelectedItemPosition() == 1 ? "0.75"
@@ -178,11 +178,11 @@ public class GlesLayerActivity extends Activity {
         if (busy) return;
         final String target = selectedPackage();
         if (target == null) {
-            status.setText("Selecciona primero un juego o aplicación.");
+            status.setText(tr("Selecciona primero un juego o aplicación."));
             return;
         }
         busy = true;
-        status.setText("Comprobando API, Root, autorización del juego y bibliotecas…");
+        status.setText(tr("Comprobando API, Root, autorización del juego y bibliotecas…"));
         new Thread(() -> {
             try {
                 boolean apiSupported = Build.VERSION.SDK_INT >= 29;
@@ -227,12 +227,12 @@ public class GlesLayerActivity extends Activity {
     private void enableLayer() {
         if (busy) return;
         if (Build.VERSION.SDK_INT < 29) {
-            status.setText("No compatible: Android 10/API 29 o superior es obligatorio para GLES LayerLoader.");
+            status.setText(tr("No compatible: Android 10/API 29 o superior es obligatorio para GLES LayerLoader."));
             return;
         }
         final String target = selectedPackage();
         if (target == null) {
-            status.setText("Selecciona una aplicación ejecutable.");
+            status.setText(tr("Selecciona una aplicación ejecutable."));
             return;
         }
         final String scale = textureScale.getSelectedItemPosition() == 1 ? "0.75"
@@ -242,7 +242,7 @@ public class GlesLayerActivity extends Activity {
         String active = prefs.getString("active_package", prefs.getString("pending_package", ""));
         final boolean switchingTarget = prefs.getBoolean("backup_valid", false) && !target.equals(active);
         busy = true;
-        status.setText("Comprobando compatibilidad y preparando una instalación transaccional…");
+        status.setText(tr("Comprobando compatibilidad y preparando una instalación transaccional…"));
         new Thread(() -> {
             try {
                 if (!RootShell.isRootMode()) {
@@ -376,7 +376,7 @@ public class GlesLayerActivity extends Activity {
     private void disableLayer() {
         if (busy) return;
         busy = true;
-        status.setText("Restaurando y verificando los ajustes globales anteriores…");
+        status.setText(tr("Restaurando y verificando los ajustes globales anteriores…"));
         new Thread(() -> {
             try {
                 if (!RootShell.isRootMode()) {
@@ -412,7 +412,7 @@ public class GlesLayerActivity extends Activity {
     private void readLayerLogs() {
         if (busy) return;
         busy = true;
-        status.setText("Leyendo los registros PavoGLES…");
+        status.setText(tr("Leyendo los registros PavoGLES…"));
         new Thread(() -> {
             try {
                 if (!RootShell.isRootMode()) {

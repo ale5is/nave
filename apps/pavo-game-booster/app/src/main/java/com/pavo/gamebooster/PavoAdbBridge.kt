@@ -162,7 +162,7 @@ object PavoAdbBridge {
 
     private fun isAllowed(command: String): Boolean {
         if (command.length > 512) return false
-        if (command == "wm size; wm density" || command in fpsCommands) return true
+        if (command == "wm size; wm density" || command == "pm trim-caches 999G" || command in fpsCommands) return true
         if (latencyCommand.matches(command) || appMaintenanceCommand.matches(command)) return true
         val parts = command.split("&&")
         return parts.isNotEmpty() && parts.size <= 2 && parts.all { displayCommand.matches(it.trim()) }

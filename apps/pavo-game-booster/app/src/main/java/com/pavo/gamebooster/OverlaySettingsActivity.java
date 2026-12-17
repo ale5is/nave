@@ -15,7 +15,7 @@ import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
-public class OverlaySettingsActivity extends Activity {
+public class OverlaySettingsActivity extends LocalizedActivity {
     private static final String PREFS = "pavo_overlay";
     private SharedPreferences prefs;
     private TextView preview;
@@ -34,25 +34,25 @@ public class OverlaySettingsActivity extends Activity {
         root.setBackgroundColor(0xFF101827);
 
         TextView title = new TextView(this);
-        title.setText("CONFIGURAR SUPERPOSICIÓN");
+        title.setText(getString(R.string.fps_monitor_settings));
         title.setTextColor(Color.WHITE);
         title.setTextSize(22);
         root.addView(title);
 
         TextView description = new TextView(this);
-        description.setText("Personaliza el tamaño y los datos del monitor. Los cambios se guardan automáticamente.");
+        description.setText(getString(R.string.fps_monitor_description));
         description.setTextColor(0xFF9FB4CE);
         description.setPadding(0, 8, 0, 16);
         root.addView(description);
 
-        TextView sizeTitle = section("TAMAÑO");
+        TextView sizeTitle = section(getString(R.string.size));
         root.addView(sizeTitle);
         sizes = new RadioGroup(this);
         sizes.setOrientation(RadioGroup.VERTICAL);
-        addSize("Pequeño", "small");
-        addSize("Mediano", "medium");
-        addSize("Grande", "large");
-        addSize("Personalizado", "custom");
+        addSize(getString(R.string.small), "small");
+        addSize(getString(R.string.medium), "medium");
+        addSize(getString(R.string.large), "large");
+        addSize(getString(R.string.custom), "custom");
         root.addView(sizes);
 
         customLabel = new TextView(this);
@@ -64,7 +64,7 @@ public class OverlaySettingsActivity extends Activity {
         customSize.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 float sp = 8f + progress;
-                customLabel.setText("Tamaño personalizado: " + Math.round(sp) + " sp");
+                customLabel.setText(getString(R.string.custom_size_value, Math.round(sp)));
                 if ("custom".equals(prefs.getString("overlay_size", "medium"))) {
                     prefs.edit().putFloat("overlay_custom_sp", sp).apply();
                     updatePreview(sp);
@@ -75,9 +75,9 @@ public class OverlaySettingsActivity extends Activity {
         });
         root.addView(customSize);
 
-        root.addView(section("VISTA PREVIA"));
+        root.addView(section(getString(R.string.preview)));
         preview = new TextView(this);
-        preview.setText("FPS 60\nRAM 4.2 GB\nCPU 35%");
+        preview.setText(tr("FPS 60\nRAM 4.2 GB\nCPU 35%"));
         preview.setTextColor(Color.WHITE);
         preview.setGravity(Gravity.CENTER_VERTICAL);
         preview.setBackgroundColor(0xE6162438);
@@ -91,22 +91,22 @@ public class OverlaySettingsActivity extends Activity {
         root.addView(preview, previewParams);
 
         TextView position = new TextView(this);
-        position.setText("POSICIÓN\nPuedes mover la superposición arrastrándola directamente por la pantalla. La posición se guarda al soltarla.");
+        position.setText(getString(R.string.position_help));
         position.setTextColor(0xFF9FB4CE);
         position.setPadding(0, 8, 0, 12);
         root.addView(position);
 
-        root.addView(section("MÉTRICAS VISIBLES"));
-        addToggle(root, "show_fps", "FPS del juego", true);
-        addToggle(root, "show_root_mode", "Indicador ROOT / SIN ROOT", true);
-        addToggle(root, "show_ram", "Uso de RAM", true);
-        addToggle(root, "show_cpu", "Uso de CPU", true);
-        addToggle(root, "show_cpu_frequency", "Frecuencia de CPU", false);
-        addToggle(root, "show_gpu", "Uso / frecuencia de GPU", true);
-        addToggle(root, "show_temperature", "Temperatura del dispositivo", false);
+        root.addView(section(getString(R.string.visible_metrics)));
+        addToggle(root, "show_fps", getString(R.string.game_fps), true);
+        addToggle(root, "show_root_mode", getString(R.string.root_indicator), true);
+        addToggle(root, "show_ram", getString(R.string.ram_usage), true);
+        addToggle(root, "show_cpu", getString(R.string.cpu_usage), true);
+        addToggle(root, "show_cpu_frequency", getString(R.string.cpu_frequency), false);
+        addToggle(root, "show_gpu", getString(R.string.gpu_usage_frequency), true);
+        addToggle(root, "show_temperature", getString(R.string.device_temperature), false);
 
         Button done = new Button(this);
-        done.setText("LISTO");
+        done.setText(getString(R.string.done));
         done.setOnClickListener(v -> finish());
         root.addView(done);
         scroll.addView(root);
@@ -119,7 +119,7 @@ public class OverlaySettingsActivity extends Activity {
         }
         float sp = sizeFor(current);
         updatePreview(sp);
-        customLabel.setText("Tamaño personalizado: " + Math.round(prefs.getFloat("overlay_custom_sp", 12f)) + " sp");
+        customLabel.setText(getString(R.string.custom_size_value, Math.round(prefs.getFloat("overlay_custom_sp", 12f))));
     }
 
     private void addSize(String label, String value) {
@@ -148,13 +148,13 @@ public class OverlaySettingsActivity extends Activity {
         preview.setTextSize(sp * previewScale);
         StringBuilder content = new StringBuilder();
         addPreviewLine(content, "show_fps", "FPS 60", true);
-        addPreviewLine(content, "show_root_mode", "MODO SIN ROOT", true);
+        addPreviewLine(content, "show_root_mode", tr("MODO SIN ROOT"), true);
         addPreviewLine(content, "show_ram", "RAM 4.2 GB", true);
         addPreviewLine(content, "show_cpu", "CPU 35%", true);
         addPreviewLine(content, "show_cpu_frequency", "CPU MHz 1800", false);
         addPreviewLine(content, "show_gpu", "GPU 42%", true);
         addPreviewLine(content, "show_temperature", "TEMP 42 °C", false);
-        preview.setText(content.length() == 0 ? "Sin métricas visibles" : content.toString());
+        preview.setText(content.length() == 0 ? getString(R.string.no_visible_metrics) : content.toString());
     }
 
     private void addPreviewLine(StringBuilder target, String key, String line, boolean defaultValue) {

@@ -61,11 +61,11 @@ public class OverlayService extends Service {
                 LegacyAdbClient.connect();
             }
             if (prefs.getBoolean("show_root_mode", true)) {
-                String mode = RootShell.isRootMode() ? "ROOT · MAGISK"
+                String mode = RootShell.isRootMode() ? LocalizedActivity.translate(this, "ROOT · MAGISK")
                         : AdbCompat.isSupported()
-                        ? (AdbCompat.isConnected() ? "ADB INTEGRADO · SIN ROOT" : "ADB INTEGRADO DESCONECTADO")
-                        : LegacyAdbClient.isConnected() ? "ADB LOCAL · SIN ROOT"
-                        : ShizukuCommandClient.isConnected() ? "SHIZUKU · RESPALDO" : "SIN ROOT · ADB DESCONECTADO";
+                        ? (AdbCompat.isConnected() ? LocalizedActivity.translate(this, "ADB INTEGRADO · SIN ROOT") : LocalizedActivity.translate(this, "ADB INTEGRADO DESCONECTADO"))
+                        : LegacyAdbClient.isConnected() ? LocalizedActivity.translate(this, "ADB LOCAL · SIN ROOT")
+                        : ShizukuCommandClient.isConnected() ? LocalizedActivity.translate(this, "SHIZUKU · RESPALDO") : LocalizedActivity.translate(this, "SIN ROOT · ADB DESCONECTADO");
                 appendLine(snapshot, "MODO", mode);
             }
             applyOverlayAppearance(prefs);
@@ -76,10 +76,10 @@ public class OverlayService extends Service {
                     appendLine(snapshot, "FPS", fps == null ? "--" : fps.replaceFirst("^FPS\\s*", ""));
                 } else {
                     appendLine(snapshot, "FPS", AdbCompat.isSupported()
-                            ? "conecta ADB integrado en Pavo · sin Root"
+                            ? LocalizedActivity.translate(this, "conecta ADB integrado en Pavo · sin Root")
                             : Build.VERSION.SDK_INT >= 24
-                                ? "ADB local no disponible · conecta Shizuku"
-                                : "ADB local no disponible · requiere Root");
+                                ? LocalizedActivity.translate(this, "ADB local no disponible · conecta Shizuku")
+                                : LocalizedActivity.translate(this, "ADB local no disponible · requiere Root"));
                 }
             } else {
                 FpsReader.stop();
@@ -90,7 +90,7 @@ public class OverlayService extends Service {
             if (prefs.getBoolean("show_gpu", true)) appendLine(snapshot, "GPU", DeviceMetrics.gpu());
             if (prefs.getBoolean("show_temperature", false)) appendLine(snapshot, "TEMP", DeviceMetrics.temperature());
             String rendered = snapshot.length() == 0
-                    ? "Overlay sin métricas\nActiva elementos desde Pavo Game Booster" : snapshot.toString();
+                    ? LocalizedActivity.translate(this, "Overlay sin métricas\nActiva elementos desde Pavo Game Booster") : snapshot.toString();
             main.post(() -> { if (view != null) view.setText(rendered); });
         }, 1, 1, TimeUnit.SECONDS);
     }
@@ -135,10 +135,17 @@ public class OverlayService extends Service {
         return Math.max(0.72f, Math.min(1f, factor));
     }
 
-    private static void appendLine(StringBuilder target, String label, String value) {
+    private void appendLine(StringBuilder target, String label, String value) {
         if (target.length() > 0) target.append('\n');
         String clean = value == null ? "N/D" : value
                 .replaceFirst("^(RAM|CPU|GPU|Temp máx\\.|Temp|CPU0):\\s*", "");
+        clean = clean.replace("muestreando", LocalizedActivity.translate(this, "muestreando"))
+                .replace("frecuencia N/D", LocalizedActivity.translate(this, "frecuencia N/D"))
+                .replace("carga N/D", LocalizedActivity.translate(this, "carga N/D"))
+                .replace("kernel sin sensor legible", LocalizedActivity.translate(this, "kernel sin sensor legible"))
+                .replace("usados", LocalizedActivity.translate(this, "usados"))
+                .replace("Temp máx.", LocalizedActivity.translate(this, "Temp máx."))
+                .replace("N/D", LocalizedActivity.translate(this, "N/D"));
         target.append(label).append("  ").append(clean);
     }
 
@@ -153,7 +160,7 @@ public class OverlayService extends Service {
         bg.setCornerRadius(18f);
         bg.setStroke(1, 0xFF4B78A8);
         view.setBackground(bg);
-        view.setText("FPS  Buscando…\nRAM  --\nCPU  --\nGPU  --");
+        view.setText(LocalizedActivity.translate(this, "FPS  Buscando…\nRAM  --\nCPU  --\nGPU  --"));
         int type = Build.VERSION.SDK_INT >= 26
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 : WindowManager.LayoutParams.TYPE_PHONE;
@@ -203,7 +210,7 @@ public class OverlayService extends Service {
     private Notification notification() {
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
-        return b.setContentTitle("Pavo Game Booster").setContentText("Monitor de juego activo")
+        return b.setContentTitle("Pavo Game Booster").setContentText(LocalizedActivity.translate(this, "Monitor de juego activo"))
                 .setSmallIcon(android.R.drawable.ic_menu_info_details).setOngoing(true).build();
     }
 

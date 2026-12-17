@@ -26,7 +26,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
-public class AppManagerActivity extends Activity {
+public class AppManagerActivity extends LocalizedActivity {
     private LinearLayout list;
     private TextView status, section;
     private PackageManager pm;
@@ -55,7 +55,7 @@ public class AppManagerActivity extends Activity {
         root.setBackgroundColor(0xFF101827);
 
         TextView title = new TextView(this);
-        title.setText("GESTOR DE APLICACIONES");
+        title.setText(tr("GESTOR DE APLICACIONES"));
         title.setTextColor(0xFFFFFFFF);
         title.setTextSize(22);
         root.addView(title);
@@ -68,10 +68,10 @@ public class AppManagerActivity extends Activity {
         LinearLayout tabs = new LinearLayout(this);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
         Button userTab = new Button(this);
-        userTab.setText("INSTALADAS");
+        userTab.setText(tr("INSTALADAS"));
         userTab.setOnClickListener(v -> { showingSystem=false; renderApps(); });
         Button systemTab = new Button(this);
-        systemTab.setText("SISTEMA");
+        systemTab.setText(tr("SISTEMA"));
         systemTab.setOnClickListener(v -> { showingSystem=true; renderApps(); });
         tabs.addView(userTab,new LinearLayout.LayoutParams(0,-2,1));
         tabs.addView(systemTab,new LinearLayout.LayoutParams(0,-2,1));
@@ -87,7 +87,7 @@ public class AppManagerActivity extends Activity {
         toolbar.setOrientation(LinearLayout.VERTICAL);
 
         selectAll = new CheckBox(this);
-        selectAll.setText("SELECCIONAR TODO");
+        selectAll.setText(tr("SELECCIONAR TODO"));
         selectAll.setTextColor(0xFFFFFFFF);
         selectAll.setTextSize(14);
         selectAll.setOnCheckedChangeListener((button, checked) -> {
@@ -106,18 +106,23 @@ public class AppManagerActivity extends Activity {
         toolbar.addView(selectAll);
 
         closeAll = new Button(this);
-        closeAll.setText("CERRAR TODO");
+        closeAll.setText(tr("CERRAR TODO"));
         closeAll.setEnabled(false);
         closeAll.setOnClickListener(v -> confirmCloseSelected());
         toolbar.addView(closeAll);
 
+        Button globalCache = new Button(this);
+        globalCache.setText(R.string.clear_global_cache);
+        globalCache.setOnClickListener(v -> confirmGlobalCacheCleanup());
+        toolbar.addView(globalCache);
+
         Button recommended = new Button(this);
-        recommended.setText("SELECCIONAR RECOMENDADAS SEGURAS");
+        recommended.setText(tr("SELECCIONAR RECOMENDADAS SEGURAS"));
         recommended.setOnClickListener(v -> selectRecommended());
         toolbar.addView(recommended);
 
         Button refresh = new Button(this);
-        refresh.setText("ACTUALIZAR LISTA");
+        refresh.setText(tr("ACTUALIZAR LISTA"));
         refresh.setOnClickListener(v -> loadApps());
         toolbar.addView(refresh);
         root.addView(toolbar);
@@ -157,8 +162,8 @@ public class AppManagerActivity extends Activity {
         if (status != null) {
             android.content.SharedPreferences queue = getSharedPreferences("hibernation_queue", MODE_PRIVATE);
             if (!queue.getString("queue", "").isEmpty() && !queue.getBoolean("active", false)) {
-                status.setText("Cierre sin Root terminado: " + queue.getInt("closed", 0) +
-                        " detenidas; " + queue.getInt("skipped", 0) + " omitidas.");
+                status.setText(tr("Cierre sin Root terminado: ") + queue.getInt("closed", 0) +
+                        tr(" detenidas; ") + queue.getInt("skipped", 0) + tr(" omitidas."));
             }
         }
     }
@@ -181,11 +186,11 @@ public class AppManagerActivity extends Activity {
         list.removeAllViews();
         updatingSelection=true; selectAll.setChecked(false); updatingSelection=false;
         List<ApplicationInfo> apps=showingSystem?systemApps:userApps;
-        section.setText((showingSystem?"APLICACIONES DEL SISTEMA":"APLICACIONES INSTALADAS")+
+        section.setText(tr(showingSystem?"APLICACIONES DEL SISTEMA":"APLICACIONES INSTALADAS")+
                 " · "+apps.size());
         status.setText(showingSystem
-                ? "Las apps del sistema se muestran aparte. Los componentes esenciales están protegidos y no se pueden seleccionar."
-                : "Estas aplicaciones no forman parte del sistema. Puedes elegir recomendaciones seguras o marcar manualmente.");
+                ? tr("Las apps del sistema se muestran aparte. Los componentes esenciales están protegidos y no se pueden seleccionar.")
+                : tr("Estas aplicaciones no forman parte del sistema. Puedes elegir recomendaciones seguras o marcar manualmente."));
         for(ApplicationInfo app:apps) addApp(app,showingSystem);
         updateCloseButton();
     }
@@ -217,7 +222,7 @@ public class AppManagerActivity extends Activity {
         CheckBox check=new CheckBox(this);
         check.setTag(app.packageName);
         check.setEnabled(!protectedApp);
-        check.setText("");
+        check.setText(tr(""));
         check.setOnCheckedChangeListener((button,checked)->{
             if(updatingSelection)return;
             if(checked)selectedPackages.add(app.packageName);else selectedPackages.remove(app.packageName);
@@ -226,13 +231,13 @@ public class AppManagerActivity extends Activity {
         card.addView(check); appChecks.add(check);
 
         TextView name=new TextView(this);
-        String suffix=protectedApp?" · PROTEGIDA":(system?" · SISTEMA":" · INSTALADA");
+        String suffix=protectedApp?" · "+tr("PROTEGIDA"):(system?" · "+tr("SISTEMA"):" · "+tr("INSTALADA"));
         name.setText(label(app)+suffix+"\n"+app.packageName);
         name.setTextColor(0xFFFFFFFF); name.setTextSize(13);
         card.addView(name,new LinearLayout.LayoutParams(0,-2,1));
 
         Button details=new Button(this);
-        details.setText("AJUSTES");
+        details.setText(tr("AJUSTES"));
         details.setOnClickListener(v->{
             Intent i=new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+app.packageName));
             startActivity(i);
@@ -242,7 +247,7 @@ public class AppManagerActivity extends Activity {
 
     private void selectRecommended() {
         if(showingSystem) {
-            status.setText("Las recomendaciones automáticas solo incluyen aplicaciones instaladas por el usuario.");
+            status.setText(tr("Las recomendaciones automáticas solo incluyen aplicaciones instaladas por el usuario."));
             return;
         }
         updatingSelection=true;
@@ -254,7 +259,7 @@ public class AppManagerActivity extends Activity {
         }
         updatingSelection=false;
         updateSelectionHeader(); updateCloseButton();
-        status.setText(selectedPackages.size()+" aplicaciones instaladas seleccionadas. Launcher, teclado y Pavo quedan excluidos.");
+        status.setText(selectedPackages.size()+tr(" aplicaciones instaladas seleccionadas. Launcher, teclado y Pavo quedan excluidos."));
     }
 
     private void updateSelectionHeader() {
@@ -269,16 +274,16 @@ public class AppManagerActivity extends Activity {
     private void updateCloseButton() {
         int count=selectedPackages.size();
         closeAll.setEnabled(count>0);
-        closeAll.setText(count==0?"CERRAR TODO":"CERRAR TODO ("+count+")");
+        closeAll.setText(count==0?tr("CERRAR TODO"):tr("CERRAR TODO")+" ("+count+")");
     }
 
     private void confirmCloseSelected() {
-        if(selectedPackages.isEmpty()){status.setText("Selecciona aplicaciones primero.");return;}
+        if(selectedPackages.isEmpty()){status.setText(tr("Selecciona aplicaciones primero."));return;}
         final List<String> targets=new ArrayList<>(selectedPackages);
-        String warning="Se intentará forzar la detención de "+targets.size()+" aplicaciones.";
-        if(showingSystem) warning+="\n\nATENCIÓN: detener servicios del sistema puede afectar funciones del teléfono. Los componentes esenciales conocidos están bloqueados, pero revisa cada selección.";
-        else warning+="\n\nLas apps instaladas pueden perder tareas o notificaciones hasta que vuelvan a abrirse.";
-        new AlertDialog.Builder(this).setTitle("Confirmar cierre").setMessage(warning)
+        String warning=tr("Se intentará forzar la detención de ")+targets.size()+tr(" aplicaciones.");
+        if(showingSystem) warning+=tr("\n\nATENCIÓN: detener servicios del sistema puede afectar funciones del teléfono. Los componentes esenciales conocidos están bloqueados, pero revisa cada selección.");
+        else warning+=tr("\n\nLas apps instaladas pueden perder tareas o notificaciones hasta que vuelvan a abrirse.");
+        new AlertDialog.Builder(this).setTitle(tr("Confirmar cierre")).setMessage(warning)
                 .setNegativeButton("CANCELAR",null)
                 .setPositiveButton("CERRAR",(dialog,which)->forceStopSelected(targets)).show();
     }
@@ -289,7 +294,7 @@ public class AppManagerActivity extends Activity {
             if(p==null || p.equals(getPackageName()))continue;
             if(p.matches("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+"))safe.add(p);
         }
-        if(safe.isEmpty()){status.setText("No hay aplicaciones válidas.");return;}
+        if(safe.isEmpty()){status.setText(tr("No hay aplicaciones válidas."));return;}
         closeAll.setEnabled(false);
         showCleanupScreen(safe.size());
         new Thread(()->{
@@ -317,8 +322,8 @@ public class AppManagerActivity extends Activity {
                 final int percentBefore = Math.round(i * 100f / safe.size());
                 runOnUiThread(() -> {
                     if (cleanupProgress != null) cleanupProgress.setText(
-                            "Procesando " + pkg + "\n" + current + " de " + safe.size()
-                                    + " aplicaciones · " + percentBefore + "%");
+                            tr("Procesando ") + pkg + "\n" + current + tr(" de ") + safe.size()
+                                    + tr(" aplicaciones · ") + percentBefore + "%");
                     if (cleanupBar != null) cleanupBar.setProgress(current - 1);
                 });
                 String stopResult = runMaintenanceCommand("am force-stop --user current " + pkg);
@@ -347,19 +352,19 @@ public class AppManagerActivity extends Activity {
                 final int percent = Math.round(completed * 100f / safe.size());
                 runOnUiThread(() -> {
                     if (cleanupProgress != null) cleanupProgress.setText(
-                            "Procesadas " + completed + " de " + safe.size() + " aplicaciones · " + percent + "%");
+                            tr("Procesadas ") + completed + tr(" de ") + safe.size() + tr(" aplicaciones · ") + percent + "%");
                     if (cleanupBar != null) cleanupBar.setProgress(completed);
                 });
             }
             runOnUiThread(()->{
                 dismissCleanupScreen();
-                status.setText("Proceso terminado: " + counts[0] + " detenidas, " + counts[1]
-                        + " cachés limpiadas, " + counts[2] + " cierres fallidos y " + counts[3]
-                        + " cachés no disponibles y " + counts[4] + " sin soporte de limpieza selectiva."
-                        + (counts[4] > 0 ? " Android anterior a 13 no ofrece pm clear --cache-only; se conservaron los datos y cachés." : "")
-                        + " No se borraron datos personales.");
+                status.setText(tr("Proceso terminado: ") + counts[0] + tr(" detenidas, ") + counts[1]
+                        + tr(" cachés limpiadas, ") + counts[2] + tr(" cierres fallidos y ") + counts[3]
+                        + tr(" cachés no disponibles y ") + counts[4] + tr(" sin soporte de limpieza selectiva.")
+                        + (counts[4] > 0 ? tr(" Android anterior a 13 no ofrece pm clear --cache-only; se conservaron los datos y cachés.") : "")
+                        + tr(" No se borraron datos personales."));
                 if (adbCommandRejected[0]) {
-                    status.append(" ADB local no pudo ejecutar todos los cierres; prueba Shizuku como alternativa.");
+                    status.append(tr(" ADB local no pudo ejecutar todos los cierres; prueba Shizuku como alternativa."));
                     runAccessibilityFallback(safe);
                 } else {
                     clearSelection();
@@ -373,10 +378,52 @@ public class AppManagerActivity extends Activity {
         return ShizukuCommandClient.execute(command, 10000);
     }
 
+    private void confirmGlobalCacheCleanup() {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.clear_global_cache_title)
+                .setMessage(R.string.clear_global_cache_warning)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.clear_cache_action, (dialog, which) -> clearGlobalCache())
+                .show();
+    }
+
+    private void clearGlobalCache() {
+        closeAll.setEnabled(false);
+        showCleanupScreen(1);
+        if (cleanupProgress != null) cleanupProgress.setText(getString(R.string.global_cache_starting));
+        new Thread(() -> {
+            if (!RootShell.isRootMode() && LegacyAdbClient.isSupported()
+                    && !LegacyAdbClient.isConnected()) LegacyAdbClient.connect(this);
+            boolean ready = RootShell.isRootMode() || ShizukuCommandClient.isConnected();
+            if (!ready) {
+                runOnUiThread(() -> {
+                    dismissCleanupScreen();
+                    closeAll.setEnabled(!selectedPackages.isEmpty());
+                    status.setText(R.string.global_cache_needs_adb);
+                });
+                return;
+            }
+            String result = runMaintenanceCommand("pm trim-caches 999G");
+            String normalized = result == null ? "" : result.toLowerCase(java.util.Locale.US);
+            boolean accepted = result != null && !normalized.contains("error")
+                    && !normalized.contains("exception") && !normalized.contains("denied")
+                    && !normalized.contains("unknown command") && !normalized.contains("not found");
+            runOnUiThread(() -> {
+                dismissCleanupScreen();
+                closeAll.setEnabled(!selectedPackages.isEmpty());
+                if (!accepted) {
+                    status.setText(R.string.global_cache_failed);
+                } else {
+                    status.setText(R.string.global_cache_requested);
+                }
+            });
+        }, "PavoGlobalCacheCleanup").start();
+    }
+
     private void runAccessibilityFallback(List<String> safe) {
         if (Build.VERSION.SDK_INT >= 24) {
-            new AlertDialog.Builder(this).setTitle("ADB local no disponible")
-                    .setMessage("Pavo no pudo conectar con el ADB local. Comprueba que Depuración USB o inalámbrica esté activada y vuelve a intentarlo. Si el fabricante no expone ADB local, Android 7–10 permite usar Shizuku como alternativa sin Root.")
+            new AlertDialog.Builder(this).setTitle(tr("ADB local no disponible"))
+                    .setMessage(tr("Pavo no pudo conectar con el ADB local. Comprueba que Depuración USB o inalámbrica esté activada y vuelve a intentarlo. Si el fabricante no expone ADB local, Android 7–10 permite usar Shizuku como alternativa sin Root."))
                     .setNegativeButton("CANCELAR", null)
                     .setItems(new CharSequence[]{"OPCIONES DE DESARROLLADOR", "ABRIR SHIZUKU", "USAR ACCESIBILIDAD"},
                             (d, which) -> {
@@ -388,17 +435,17 @@ public class AppManagerActivity extends Activity {
             return;
         }
         if (HibernationAccessibilityService.isEnabled(this)) {
-            new AlertDialog.Builder(this).setTitle("Cierre mediante Ajustes")
-                    .setMessage("Sin Shizuku, Android obliga a pasar por las pantallas de Ajustes una por una. Esta alternativa no puede ocultar esos cambios ni borrar la caché de otras apps. Para el proceso discreto, conecta Shizuku y vuelve a intentarlo.")
+            new AlertDialog.Builder(this).setTitle(tr("Cierre mediante Ajustes"))
+                    .setMessage(tr("Sin Shizuku, Android obliga a pasar por las pantallas de Ajustes una por una. Esta alternativa no puede ocultar esos cambios ni borrar la caché de otras apps. Para el proceso discreto, conecta Shizuku y vuelve a intentarlo."))
                     .setNegativeButton("CANCELAR", null)
                     .setPositiveButton("CONTINUAR", (d, w) -> {
-                        status.setText("Automatizando los ajustes de Android…");
+                        status.setText(tr("Automatizando los ajustes de Android…"));
                         HibernationAccessibilityService.startBatch(this, safe);
                         clearSelection();
                     }).show();
         } else {
-            new AlertDialog.Builder(this).setTitle("No hay acceso ADB disponible")
-                    .setMessage("En Android 5/6 Shizuku no está disponible para esta integración. Activa Depuración USB y comprueba si el fabricante permite ADB local; si no, usa el modo Root global o activa la Accesibilidad de Pavo. No se borrarán datos personales.")
+            new AlertDialog.Builder(this).setTitle(tr("No hay acceso ADB disponible"))
+                    .setMessage(tr("En Android 5/6 Shizuku no está disponible para esta integración. Activa Depuración USB y comprueba si el fabricante permite ADB local; si no, usa el modo Root global o activa la Accesibilidad de Pavo. No se borrarán datos personales."))
                     .setNegativeButton("CANCELAR", null)
                     .setNeutralButton("DEPURACIÓN USB", (d, w) -> startActivity(
                             new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)))
@@ -409,12 +456,12 @@ public class AppManagerActivity extends Activity {
 
     private void openAccessibilityFallback(List<String> safe) {
         if (HibernationAccessibilityService.isEnabled(this)) {
-            status.setText("Automatizando los ajustes de Android…");
+            status.setText(tr("Automatizando los ajustes de Android…"));
             HibernationAccessibilityService.startBatch(this, safe);
             clearSelection();
         } else {
             startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
-            status.setText("Activa la Accesibilidad de Pavo y vuelve a pulsar CERRAR TODO.");
+            status.setText(tr("Activa la Accesibilidad de Pavo y vuelve a pulsar CERRAR TODO."));
         }
     }
 
@@ -422,13 +469,13 @@ public class AppManagerActivity extends Activity {
         Intent launch = getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");
         if (launch != null) startActivity(launch);
         else startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/")));
-        status.setText("Inicia Shizuku. Al volver al menú principal, pulsa PROBAR ADB LOCAL para conectar el respaldo Shizuku.");
+        status.setText(tr("Inicia Shizuku. Al volver al menú principal, pulsa PROBAR ADB LOCAL para conectar el respaldo Shizuku."));
         finish();
     }
 
     private void showWirelessAdbSetupPrompt() {
-        new AlertDialog.Builder(this).setTitle("Activa Depuración inalámbrica")
-                .setMessage("Pavo necesita una sesión ADB autorizada para cerrar aplicaciones sin Root. Activa Depuración inalámbrica y empareja Pavo; si tu Android solo ofrece Depuración USB, comprueba que el fabricante exponga ADB local. No se ha cerrado ninguna aplicación todavía.")
+        new AlertDialog.Builder(this).setTitle(tr("Activa Depuración inalámbrica"))
+                .setMessage(tr("Pavo necesita una sesión ADB autorizada para cerrar aplicaciones sin Root. Activa Depuración inalámbrica y empareja Pavo; si tu Android solo ofrece Depuración USB, comprueba que el fabricante exponga ADB local. No se ha cerrado ninguna aplicación todavía."))
                 .setNegativeButton("MÁS TARDE", null)
                 .setPositiveButton("CONFIGURAR ADB", (d, w) -> startActivity(new Intent(this, AdbSetupActivity.class)))
                 .show();
@@ -447,14 +494,14 @@ public class AppManagerActivity extends Activity {
         cleanupBar.setProgress(0);
         panel.addView(cleanupBar, new LinearLayout.LayoutParams(-1, 18));
         TextView title = new TextView(this);
-        title.setText("OPTIMIZANDO EL DISPOSITIVO");
+        title.setText(tr("OPTIMIZANDO EL DISPOSITIVO"));
         title.setTextColor(0xFFFFFFFF);
         title.setTextSize(18);
         title.setGravity(Gravity.CENTER);
         title.setPadding(0, 24, 0, 8);
         panel.addView(title);
         cleanupProgress = new TextView(this);
-        cleanupProgress.setText("Preparando 0 de " + total + " aplicaciones · 0%");
+        cleanupProgress.setText(tr("Preparando ") + "0" + tr(" de ") + total + tr(" aplicaciones · ") + "0%");
         cleanupProgress.setTextColor(0xFF9FB4CE);
         cleanupProgress.setGravity(Gravity.CENTER);
         panel.addView(cleanupProgress);

@@ -30,7 +30,7 @@ public final class DisplayCommandService extends IDisplayCommandService.Stub {
         // This service is deliberately ADB/shell-only. Root remains an explicit,
         // separate choice in DisplayTuningActivity.
         if (android.os.Process.myUid() != 2000 || command == null || command.length() > 512) return null;
-        if (!"wm size; wm density".equals(command) && !isFpsCommand(command)
+        if (!"wm size; wm density".equals(command) && !"pm trim-caches 999G".equals(command) && !isFpsCommand(command)
                 && !APP_MAINTENANCE_COMMAND.matcher(command).matches()) {
             String[] commands = command.split("&&", -1);
             if (LATENCY_COMMAND.matcher(command).matches()) {

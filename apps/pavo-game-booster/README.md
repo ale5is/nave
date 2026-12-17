@@ -4,6 +4,8 @@ Versión de desarrollo: **0.5.4**.
 
 Android nativo Java, API mínima 21, target API 35. Combina monitorización, gestión de aplicaciones, perfiles gráficos, diagnóstico/capa GLES experimental y vigilancia térmica.
 
+La interfaz permite elegir español, inglés, portugués de Brasil o francés desde el icono de globo de la pantalla principal. La preferencia se conserva entre sesiones y se aplica también a las pantallas internas y al monitor flotante.
+
 ## Funciones
 - Detección de fabricante, modelo, versión y ABI.
 - CPU total desde /proc/stat y frecuencia CPU0 si el kernel la expone.
@@ -42,6 +44,7 @@ Root se solicita exclusivamente cuando el usuario activa el botón MODO ROOT DE 
 ## Gestor de aplicaciones y cierre
 - Separa las aplicaciones instaladas por el usuario de las aplicaciones del sistema. La selección recomendada solo incluye apps de usuario y excluye Pavo, launcher, teclado y servicios de accesibilidad activos. Los componentes Android esenciales conocidos no se pueden seleccionar en la pestaña Sistema.
 - Con Root, ADB local (Android 5–10), ADB integrado (Android 11+) o Shizuku (alternativa Android 7–10) intenta `am force-stop` para cada paquete. La limpieza selectiva usa `pm clear --user current --cache-only` únicamente en Android 13/API 33+, donde existe esa opción. Android 11/12 y versiones anteriores no la ofrecen: Pavo informa la limitación y no usa `pm clear` sin `--cache-only`, porque borraría también los datos privados. Durante la operación se muestra una pantalla de progreso con porcentaje; al terminar vuelve a mostrarse el gestor. El cierre de apps instaladas puede interrumpir descargas, reproducción, notificaciones o tareas en curso.
+- La acción independiente `LIMPIAR CACHÉ GLOBAL` solicita `pm trim-caches 999G` mediante Root o una sesión ADB shell autorizada. Android intenta recuperar espacio reduciendo cachés de aplicaciones en conjunto; el sistema decide cuánto elimina y puede no vaciarlas todas. No usa `pm clear` y no solicita borrar datos privados, cuentas ni partidas. El resultado informa si el comando fue rechazado o aceptado, no una cantidad exacta de bytes liberados.
 - Si ADB local no está activo, el gestor abre las Opciones de desarrollador para comprobar Depuración USB/inalámbrica. Si el servicio local no existe o rechaza los comandos, Android 7–10 ofrece Shizuku; Android 5/6 sin ADB local usa Root o Accesibilidad. La alternativa de Accesibilidad recorre Ajustes aplicación por aplicación; no puede ocultar esas pantallas ni borrar caché. Al terminar intenta volver a Pavo.
 - Desde Android 14, una app de terceros no puede finalizar procesos de otras apps mediante killBackgroundProcesses; sin Root/ADB/Shizuku no se garantiza un cierre real.
 - Al apagar el overlay, Pavo detiene el muestreador y desactiva SurfaceFlinger timestats. En la ruta Shizuku elimina su UserService propio sin detener el servidor compartido. Las rutas ADB local e integrada no crean un proceso auxiliar de shell: la conexión TCP/TLS vive dentro del proceso de Pavo y se cierra al salir de la aplicación o terminar la limpieza.

@@ -14,7 +14,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import rikka.shizuku.Shizuku;
 
-public class MainActivity extends Activity {
+public class MainActivity extends LocalizedActivity {
     private TextView metrics;
     private Button overlayButton;
     private Button rootModeButton;
@@ -60,20 +60,33 @@ public class MainActivity extends Activity {
         layout.setPadding(24, 24, 24, 24);
         layout.setBackgroundColor(0xFF101827);
 
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(android.view.Gravity.CENTER_VERTICAL);
         TextView title = new TextView(this);
-        title.setText("PAVO GAME BOOSTER");
+        title.setText(tr("PAVO GAME BOOSTER"));
         title.setTextColor(0xFFFFFFFF);
         title.setTextSize(25);
-        layout.addView(title);
+        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        Button languageButton = new Button(this);
+        languageButton.setText("");
+        languageButton.setCompoundDrawablesWithIntrinsicBounds(0, 0, 0, 0);
+        languageButton.setBackgroundResource(android.R.drawable.btn_default);
+        languageButton.setCompoundDrawablesWithIntrinsicBounds(getResources().getDrawable(R.drawable.ic_language_globe), null, null, null);
+        languageButton.setContentDescription(getString(R.string.language_selector));
+        languageButton.setMinWidth(48);
+        languageButton.setOnClickListener(v -> showLanguagePicker());
+        header.addView(languageButton, new LinearLayout.LayoutParams(-2, -2));
+        layout.addView(header);
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("Rendimiento · pantalla · temperatura · aplicaciones");
+        subtitle.setText(R.string.home_subtitle);
         subtitle.setTextColor(0xFF9FB4CE);
         subtitle.setPadding(0, 4, 0, 12);
         layout.addView(subtitle);
 
         connectionButton = new Button(this);
-        connectionButton.setText("CONECTAR ADB AUTOMÁTICAMENTE");
+        connectionButton.setText(R.string.connect_adb_automatically);
         connectionButton.setOnClickListener(v -> connectConnection());
         layout.addView(connectionButton);
         updateConnectionButton();
@@ -99,7 +112,7 @@ public class MainActivity extends Activity {
                 .putBoolean("use_root_app", false).apply();
         updateRootModeButton();
 
-        addButton(layout, "CONFIGURAR RESOLUCIÓN Y DPI",
+        addButton(layout, getString(R.string.configure_resolution_dpi),
                 () -> startActivity(new Intent(this, DisplayTuningActivity.class)));
 
         overlayButton = new Button(this);
@@ -107,15 +120,15 @@ public class MainActivity extends Activity {
         layout.addView(overlayButton);
         updateOverlayButton();
 
-        addButton(layout, "CONFIGURAR SUPERPOSICIÓN",
+        addButton(layout, getString(R.string.configure_fps_monitor),
                 () -> startActivity(new Intent(this, OverlaySettingsActivity.class)));
-        addButton(layout, "GESTOR DE APLICACIONES",
+        addButton(layout, getString(R.string.app_manager),
                 () -> startActivity(new Intent(this, AppManagerActivity.class)));
-        addButton(layout, "PERFILES GRÁFICOS POR JUEGO",
+        addButton(layout, getString(R.string.game_graphics_profiles),
                 () -> startActivity(new Intent(this, GameGraphicsActivity.class)));
 
         TextView warning = new TextView(this);
-        warning.setText("\nPavo no modifica frecuencias, voltajes ni límites térmicos. Sin Root, prueba primero ADB local en Android 5–10, ADB inalámbrico integrado en Android 11+ y Shizuku como alternativa en Android 7–10 cuando ADB local no esté disponible. Android 5/6 requiere Root o Accesibilidad si el firmware no expone ADB local.");
+        warning.setText(getString(R.string.home_warning));
         warning.setTextColor(0xFFFFD18A);
         layout.addView(warning);
 
@@ -134,31 +147,50 @@ public class MainActivity extends Activity {
                 .getBoolean("first_connection_setup_done", false)) autoReconnectSavedConnection();
     }
 
+    private void showLanguagePicker() {
+        final String[] labels = {
+                getString(R.string.language_spanish),
+                getString(R.string.language_english),
+                getString(R.string.language_portuguese),
+                getString(R.string.language_french)
+        };
+        final String[] codes = {"es", "en", "pt", "fr"};
+        String current = AppLanguage.get(this);
+        int selected = 0;
+        for (int i = 0; i < codes.length; i++) if (codes[i].equals(current)) selected = i;
+        new AlertDialog.Builder(this).setTitle(R.string.choose_language)
+                .setSingleChoiceItems(labels, selected, (dialog, which) -> {
+                    AppLanguage.set(this, codes[which]);
+                    dialog.dismiss();
+                    recreate();
+                }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+
     private void showFirstConnectionSetup() {
         android.content.SharedPreferences prefs = getSharedPreferences("pavo_adb_pairing", MODE_PRIVATE);
         if (prefs.getBoolean("first_connection_setup_done", false)) return;
         String instructions = Build.VERSION.SDK_INT >= 30
-                ? "Antes de conectar por primera vez:\n\n"
-                    + "1. Si aún no aparecen, activa las Opciones de desarrollador (pulsa siete veces Número de compilación en Información del dispositivo).\n"
-                    + "2. En Opciones de desarrollador activa DEPURACIÓN INALÁMBRICA.\n"
-                    + "3. Vuelve a Pavo y pulsa OK. Pavo abrirá el emparejamiento y conectará automáticamente."
-                : "Antes de conectar por primera vez:\n\n"
-                    + "1. Activa las Opciones de desarrollador (pulsa siete veces Número de compilación en Información del dispositivo).\n"
-                    + "2. En Opciones de desarrollador activa DEPURACIÓN USB.\n"
-                    + "3. Vuelve a Pavo y pulsa OK. Pavo buscará automáticamente el ADB local integrado.\n\n"
-                    + "Android 5–10 no incluye Depuración inalámbrica; si el fabricante no expone ADB local, Pavo indicará la alternativa disponible."
+                ? tr("Antes de conectar por primera vez:\n\n")
+                    + tr("1. Si aún no aparecen, activa las Opciones de desarrollador (pulsa siete veces Número de compilación en Información del dispositivo).\n")
+                    + tr("2. En Opciones de desarrollador activa DEPURACIÓN INALÁMBRICA.\n")
+                    + tr("3. Vuelve a Pavo y pulsa OK. Pavo abrirá el emparejamiento y conectará automáticamente.")
+                : tr("Antes de conectar por primera vez:\n\n")
+                    + tr("1. Activa las Opciones de desarrollador (pulsa siete veces Número de compilación en Información del dispositivo).\n")
+                    + tr("2. En Opciones de desarrollador activa DEPURACIÓN USB.\n")
+                    + tr("3. Vuelve a Pavo y pulsa OK. Pavo buscará automáticamente el ADB local integrado.\n\n")
+                    + tr("Android 5–10 no incluye Depuración inalámbrica; si el fabricante no expone ADB local, Pavo indicará la alternativa disponible.")
                 ;
         new AlertDialog.Builder(this)
-                .setTitle("CONFIGURA LA CONEXIÓN DE PAVO")
+                .setTitle(tr("CONFIGURA LA CONEXIÓN DE PAVO"))
                 .setMessage(instructions)
-                .setNegativeButton("MÁS TARDE", null)
+                .setNegativeButton(tr("MÁS TARDE"), null)
                 .setNeutralButton(Build.VERSION.SDK_INT >= 30
-                        ? "ACTIVAR DEPURACIÓN INALÁMBRICA" : "ACTIVAR DEPURACIÓN USB", (d, w) -> {
+                        ? tr("ACTIVAR DEPURACIÓN INALÁMBRICA") : tr("ACTIVAR DEPURACIÓN USB"), (d, w) -> {
                     prefs.edit().putBoolean("first_connection_setup_pending", true).apply();
                     try { startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)); }
                     catch (Throwable error) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
                 })
-                .setPositiveButton("OK · CONECTAR", (d, w) -> {
+                .setPositiveButton(tr("OK · CONECTAR"), (d, w) -> {
                     prefs.edit().putBoolean("first_connection_setup_done", true).apply();
                     connectConnection();
                 })
@@ -192,10 +224,20 @@ public class MainActivity extends Activity {
     }
 
     private void refreshMetrics() {
-        metrics.setText(DeviceMetrics.device() + "\n\n" + DeviceMetrics.cpu()
-                + "\n" + DeviceMetrics.frequency() + "\n" + DeviceMetrics.gpu()
-                + "\n" + DeviceMetrics.memory(this) + "\n" + DeviceMetrics.temperature()
+        metrics.setText(DeviceMetrics.device() + "\n\n" + translateMetric(DeviceMetrics.cpu())
+                + "\n" + translateMetric(DeviceMetrics.frequency()) + "\n" + translateMetric(DeviceMetrics.gpu())
+                + "\n" + translateMetric(DeviceMetrics.memory(this)) + "\n" + translateMetric(DeviceMetrics.temperature())
                 + "\n\n" + KernelInspector.cpuPolicies());
+    }
+
+    private String translateMetric(String value) {
+        return value.replace("muestreando", tr("muestreando"))
+                .replace("frecuencia N/D", tr("frecuencia N/D"))
+                .replace("carga N/D", tr("carga N/D"))
+                .replace("kernel sin sensor legible", tr("kernel sin sensor legible"))
+                .replace("usados", tr("usados"))
+                .replace("Temp máx.", tr("Temp máx."))
+                .replace("N/D", tr("N/D"));
     }
 
     private void toggleOverlay() {
@@ -212,7 +254,7 @@ public class MainActivity extends Activity {
     private void updateOverlayButton() {
         if (overlayButton == null) return;
         boolean running = getSharedPreferences("pavo_overlay", MODE_PRIVATE).getBoolean("running", false);
-        overlayButton.setText(running ? "APAGAR MONITOR FPS" : "ENCENDER MONITOR FPS");
+        overlayButton.setText(running ? R.string.stop_fps_monitor : R.string.start_fps_monitor);
     }
 
     private void toggleAppRootMode() {
@@ -229,7 +271,7 @@ public class MainActivity extends Activity {
             return;
         }
         rootModeButton.setEnabled(false);
-        rootModeButton.setText("SOLICITANDO AUTORIZACIÓN A MAGISK…");
+        rootModeButton.setText(R.string.requesting_magisk);
         new Thread(() -> {
             boolean granted = RootShell.requestRootAuthorization();
             runOnUiThread(() -> {
@@ -260,11 +302,11 @@ public class MainActivity extends Activity {
     private void updateRootModeButton() {
         if (rootModeButton == null) return;
         boolean enabled = RootShell.isRootMode();
-        rootModeButton.setText(enabled ? "DESACTIVAR MODO ROOT DE PAVO" : "ACTIVAR MODO ROOT DE PAVO");
+        rootModeButton.setText(enabled ? R.string.disable_root_mode : R.string.enable_root_mode);
         if (rootModeStatus != null) {
             rootModeStatus.setText(enabled
-                    ? "Root activado globalmente: las funciones compatibles pueden usar Magisk."
-                    : "Root desactivado: ninguna sección solicitará permisos Root. Usa Shizuku/ADB donde esté disponible.");
+                    ? tr("Root activado globalmente: las funciones compatibles pueden usar Magisk.")
+                    : tr("Root desactivado: ninguna sección solicitará permisos Root. Usa Shizuku/ADB donde esté disponible."));
         }
     }
 
@@ -288,7 +330,7 @@ public class MainActivity extends Activity {
         }
         if (LegacyAdbClient.isSupported()) {
             connectionButton.setEnabled(false);
-            connectionButton.setText("CONECTANDO ADB LOCAL…");
+            connectionButton.setText(tr("CONECTANDO ADB LOCAL…"));
             new Thread(() -> {
                 String error = LegacyAdbClient.connect(this);
                 runOnUiThread(() -> {
@@ -324,8 +366,8 @@ public class MainActivity extends Activity {
                 return;
             }
             if (!Shizuku.pingBinder()) {
-                new AlertDialog.Builder(this).setTitle("ADB local no disponible")
-                        .setMessage("Activa Depuración USB o inalámbrica en Opciones de desarrollador y vuelve a comprobar. Si el fabricante no expone ADB local, Android 7–10 puede usar Shizuku iniciado mediante un método compatible, normalmente ADB desde un ordenador.")
+                new AlertDialog.Builder(this).setTitle(tr("ADB local no disponible"))
+                        .setMessage(tr("Activa Depuración USB o inalámbrica en Opciones de desarrollador y vuelve a comprobar. Si el fabricante no expone ADB local, Android 7–10 puede usar Shizuku iniciado mediante un método compatible, normalmente ADB desde un ordenador."))
                         .setNegativeButton("CANCELAR", null)
                         .setNeutralButton("OPCIONES DE DESARROLLADOR", (d, w) ->
                                 startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)))
@@ -345,7 +387,7 @@ public class MainActivity extends Activity {
             }
             if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
                 Shizuku.requestPermission(SHIZUKU_PERMISSION_REQUEST);
-                connectionButton.setText("ESPERANDO PERMISO DE SHIZUKU…");
+                connectionButton.setText(tr("ESPERANDO PERMISO DE SHIZUKU…"));
                 return;
             }
             ShizukuCommandClient.connect(this);
@@ -360,8 +402,8 @@ public class MainActivity extends Activity {
     }
 
     private void showPre24AdbFallbackOptions() {
-        new AlertDialog.Builder(this).setTitle("ADB local no disponible")
-                .setMessage("Activa Depuración USB en Opciones de desarrollador y vuelve a comprobar. Si el firmware no expone ADB local, Android 5/6 no admite Shizuku en esta integración: utiliza Root o Accesibilidad.")
+        new AlertDialog.Builder(this).setTitle(tr("ADB local no disponible"))
+                .setMessage(tr("Activa Depuración USB en Opciones de desarrollador y vuelve a comprobar. Si el firmware no expone ADB local, Android 5/6 no admite Shizuku en esta integración: utiliza Root o Accesibilidad."))
                 .setNegativeButton("CANCELAR", null)
                 .setNeutralButton("OPCIONES DE DESARROLLADOR", (d, w) ->
                         startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)))
@@ -382,21 +424,19 @@ public class MainActivity extends Activity {
     private void updateConnectionButton() {
         if (connectionButton == null) return;
         if (AdbCompat.isSupported()) {
-            connectionButton.setText(AdbCompat.isConnected()
-                    ? "ADB CONECTADO · SIN ROOT"
+        connectionButton.setText(AdbCompat.isConnected()
+                    ? tr("ADB CONECTADO · SIN ROOT")
                     : AdbCompat.hasIdentity(this)
-                        ? "CONECTAR ADB AUTOMÁTICAMENTE"
-                        : "EMPAREJAR Y CONECTAR ADB");
+                        ? tr("CONECTAR ADB AUTOMÁTICAMENTE")
+                        : tr("EMPAREJAR Y CONECTAR ADB"));
         } else if (LegacyAdbClient.isConnected()) {
             connectionButton.setText(ShizukuCommandClient.isShizukuConnected()
-                    ? "ADB LOCAL + SHIZUKU DE RESPALDO"
-                    : "ADB LOCAL CONECTADO · SIN ROOT");
+                    ? tr("ADB LOCAL + SHIZUKU DE RESPALDO")
+                    : tr("ADB LOCAL CONECTADO · SIN ROOT"));
         } else if (Build.VERSION.SDK_INT >= 24 && ShizukuCommandClient.isConnected()) {
-            connectionButton.setText("SHIZUKU CONECTADO · RESPALDO ADB");
+            connectionButton.setText(tr("SHIZUKU CONECTADO · RESPALDO ADB"));
         } else {
-            connectionButton.setText(Build.VERSION.SDK_INT >= 24
-                    ? "CONECTAR ADB LOCAL · AUTOMÁTICO"
-                    : "CONECTAR ADB LOCAL · AUTOMÁTICO");
+            connectionButton.setText(tr("CONECTAR ADB LOCAL · AUTOMÁTICO"));
         }
     }
 
@@ -411,14 +451,14 @@ public class MainActivity extends Activity {
         if (prefs.getBoolean("first_connection_setup_pending", false) && !setupConfirmationVisible) {
             prefs.edit().putBoolean("first_connection_setup_pending", false).apply();
             setupConfirmationVisible = true;
-            new AlertDialog.Builder(this).setTitle("¿YA ACTIVASTE LA DEPURACIÓN?")
-                    .setMessage("Cuando hayas activado la opción indicada en los ajustes, pulsa OK para que Pavo conecte automáticamente.")
-                    .setNegativeButton("VOLVER A AJUSTES", (d, w) -> {
+            new AlertDialog.Builder(this).setTitle(tr("¿YA ACTIVASTE LA DEPURACIÓN?"))
+                    .setMessage(tr("Cuando hayas activado la opción indicada en los ajustes, pulsa OK para que Pavo conecte automáticamente."))
+                    .setNegativeButton(tr("VOLVER A AJUSTES"), (d, w) -> {
                         setupConfirmationVisible = false;
                         prefs.edit().putBoolean("first_connection_setup_pending", true).apply();
                         startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
                     })
-                    .setPositiveButton("OK · CONECTAR", (d, w) -> {
+                    .setPositiveButton(tr("OK · CONECTAR"), (d, w) -> {
                         setupConfirmationVisible = false;
                         prefs.edit().putBoolean("first_connection_setup_done", true).apply();
                         connectConnection();
