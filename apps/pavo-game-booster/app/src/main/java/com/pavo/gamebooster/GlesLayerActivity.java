@@ -186,7 +186,7 @@ public class GlesLayerActivity extends Activity {
         new Thread(() -> {
             try {
                 boolean apiSupported = Build.VERSION.SDK_INT >= 29;
-                boolean root = RootShell.isAvailable();
+                boolean root = RootShell.isRootMode();
                 boolean debuggable = false;
                 boolean manifestOptIn = false;
                 int targetSdk = 0;
@@ -245,8 +245,8 @@ public class GlesLayerActivity extends Activity {
         status.setText("Comprobando compatibilidad y preparando una instalación transaccional…");
         new Thread(() -> {
             try {
-                if (!RootShell.isAvailable()) {
-                    showResult("Root no está disponible o fue denegado.");
+                if (!RootShell.isRootMode()) {
+                    showResult("Activa primero el botón MODO ROOT DE PAVO en la pantalla principal. Esta sección no solicita permisos Root.");
                     return;
                 }
                 try {
@@ -379,8 +379,8 @@ public class GlesLayerActivity extends Activity {
         status.setText("Restaurando y verificando los ajustes globales anteriores…");
         new Thread(() -> {
             try {
-                if (!RootShell.isAvailable()) {
-                    showResult("Se necesita Root para restaurar los ajustes.");
+                if (!RootShell.isRootMode()) {
+                    showResult("Activa primero el botón MODO ROOT DE PAVO en la pantalla principal. Esta sección no solicita permisos Root.");
                     return;
                 }
                 SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
@@ -415,8 +415,8 @@ public class GlesLayerActivity extends Activity {
         status.setText("Leyendo los registros PavoGLES…");
         new Thread(() -> {
             try {
-                if (!RootShell.isAvailable()) {
-                    showResult("Se necesita Root para consultar el registro completo del sistema.");
+                if (!RootShell.isRootMode()) {
+                    showResult("Activa primero el botón MODO ROOT DE PAVO en la pantalla principal. Esta sección no solicita permisos Root.");
                     return;
                 }
                 String logs = RootShell.run("logcat -d -v threadtime -s PavoGLES:I", 10000);

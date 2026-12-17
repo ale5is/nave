@@ -1,13 +1,25 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-sdk tools:overrideLibrary="rikka.shizuku.api,rikka.shizuku.provider,rikka.shizuku.shared,rikka.shizuku.aidl,com.flyfishxu.kadb,io.github.muntashirakon.crypto" />
+    <queries>
+        <package android:name="moe.shizuku.privileged.api"/>
+    </queries>
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES"/>
     <application android:allowBackup="false" android:multiArch="true" android:label="Pavo Game Booster"
+        android:icon="@drawable/ic_pavo_gamepad" android:roundIcon="@drawable/ic_pavo_gamepad_adaptive"
         android:theme="@android:style/Theme.Material.NoActionBar">
+        <provider android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:multiprocess="false" android:enabled="@bool/shizuku_provider_enabled" android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"/>
         <activity android:name=".AppManagerActivity" android:exported="false"/>
         <activity android:name=".GameGraphicsActivity" android:exported="false"/>
         <activity android:name=".OpenGlDiagnosticsActivity" android:exported="false"/>
@@ -22,6 +34,7 @@
                 android:resource="@xml/hibernation_accessibility_service"/>
         </service>
         <activity android:name=".DisplayTuningActivity" android:exported="false"/>
+        <activity android:name=".AdbSetupActivity" android:exported="false"/>
         <activity android:name=".OverlaySettingsActivity" android:exported="false"/>
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
@@ -30,9 +43,14 @@
             </intent-filter>
         </activity>
         <service android:name=".OverlayService" android:exported="false"
-            android:foregroundServiceType="specialUse|mediaProjection">
+            android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="User-enabled floating game performance monitor"/>
+        </service>
+        <service android:name=".AdbPairingService" android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-initiated wireless debugging pairing and connection"/>
         </service>
     </application>
 </manifest>

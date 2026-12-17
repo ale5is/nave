@@ -50,8 +50,13 @@ public class HibernationAccessibilityService extends AccessibilityService {
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String[] queue = prefs.getString("queue", "").split("\n");
         int index = prefs.getInt("index", 0);
-        if (!prefs.getBoolean("active", false) || index >= queue.length || queue[index].isEmpty()) {
+        if (!prefs.getBoolean("active", false)) return;
+        if (index >= queue.length || queue[index].isEmpty()) {
             prefs.edit().putBoolean("active", false).putInt("phase", 0).apply();
+            Intent backToPavo = new Intent(context, MainActivity.class);
+            backToPavo.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            context.startActivity(backToPavo);
             return;
         }
         Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,

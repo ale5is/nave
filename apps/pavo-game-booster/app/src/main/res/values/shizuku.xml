@@ -1,0 +1,4 @@
+<resources>
+    <!-- Shizuku provider needs API 23+. Keep the rest of Pavo installable on API 21–22. -->
+    <bool name="shizuku_provider_enabled">false</bool>
+</resources>

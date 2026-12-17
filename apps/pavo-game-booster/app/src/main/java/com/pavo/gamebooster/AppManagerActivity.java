@@ -2,17 +2,21 @@ package com.pavo.gamebooster;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Log;
+import android.view.View;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import java.util.ArrayList;
@@ -28,6 +32,10 @@ public class AppManagerActivity extends Activity {
     private PackageManager pm;
     private CheckBox selectAll;
     private Button closeAll;
+    private Dialog cleanupDialog;
+    private TextView cleanupProgress;
+    private ProgressBar cleanupBar;
+    private LinearLayout contentRoot;
     private final Set<String> selectedPackages = new LinkedHashSet<>();
     private final List<CheckBox> appChecks = new ArrayList<>();
     private final List<ApplicationInfo> userApps = new ArrayList<>(), systemApps = new ArrayList<>();
@@ -41,6 +49,7 @@ public class AppManagerActivity extends Activity {
         resolveProtectedPackages();
 
         LinearLayout root = new LinearLayout(this);
+        contentRoot = root;
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(18,18,18,18);
         root.setBackgroundColor(0xFF101827);
@@ -281,28 +290,128 @@ public class AppManagerActivity extends Activity {
             if(p.matches("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+"))safe.add(p);
         }
         if(safe.isEmpty()){status.setText("No hay aplicaciones válidas.");return;}
+        if (!RootShell.isRootMode() && !ShizukuCommandClient.isConnected()) {
+            runAccessibilityFallback(safe);
+            return;
+        }
         closeAll.setEnabled(false);
-        status.setText("Ejecutando cierre…");
-        StringBuilder command=new StringBuilder();
-        for(String p:safe){if(command.length()>0)command.append("; ");command.append("am force-stop --user current ").append(p);}
+        showCleanupScreen(safe.size());
         new Thread(()->{
-            String result=RootShell.run(command.toString(),Math.max(15000,safe.size()*1200L));
-            if(result!=null){
-                runOnUiThread(()->{status.setText(safe.size()+" órdenes de cierre enviadas. Android puede reiniciar algunos servicios.");clearSelection();});
-                return;
+            final int[] counts = new int[5]; // stopped, cache cleared, stop failures, cache failures, unsupported cache-only
+            for (int i = 0; i < safe.size(); i++) {
+                String pkg = safe.get(i);
+                final int current = i + 1;
+                final int percentBefore = Math.round(i * 100f / safe.size());
+                runOnUiThread(() -> {
+                    if (cleanupProgress != null) cleanupProgress.setText(
+                            "Procesando " + pkg + "\n" + current + " de " + safe.size()
+                                    + " aplicaciones · " + percentBefore + "%");
+                    if (cleanupBar != null) cleanupBar.setProgress(current - 1);
+                });
+                String stopResult = runMaintenanceCommand("am force-stop --user current " + pkg);
+                if (stopResult != null) counts[0]++; else counts[2]++;
+                if (Build.VERSION.SDK_INT >= 33) {
+                    String cacheResult = runMaintenanceCommand("pm clear --user current --cache-only " + pkg);
+                    if (cacheResult != null && cacheResult.toLowerCase().contains("success")) counts[1]++;
+                    else {
+                        counts[3]++;
+                        Log.w("PavoAppManager", "Cache-only clear failed for " + pkg
+                                + (cacheResult == null ? " (command rejected or unavailable)" : ": " + cacheResult));
+                    }
+                } else {
+                    // Android 11 and 12 do not expose pm clear --cache-only.
+                    // Never replace it with pm clear: that would erase app data.
+                    counts[4]++;
+                }
+                final int completed = current;
+                final int percent = Math.round(completed * 100f / safe.size());
+                runOnUiThread(() -> {
+                    if (cleanupProgress != null) cleanupProgress.setText(
+                            "Procesadas " + completed + " de " + safe.size() + " aplicaciones · " + percent + "%");
+                    if (cleanupBar != null) cleanupBar.setProgress(completed);
+                });
             }
             runOnUiThread(()->{
-                if(HibernationAccessibilityService.isEnabled(this)){
-                    status.setText("Automatizando los ajustes de Android…");
-                    HibernationAccessibilityService.startBatch(this,safe); clearSelection();
-                } else {
-                    new AlertDialog.Builder(this).setTitle("Permiso de accesibilidad")
-                            .setMessage("Sin Root, activa Accesibilidad para automatizar Forzar detención desde Ajustes. Android limita el cierre de otras apps.")
-                            .setNegativeButton("CANCELAR",null)
-                            .setPositiveButton("ABRIR AJUSTES",(d,w)->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))).show();
-                }
+                dismissCleanupScreen();
+                status.setText("Proceso terminado: " + counts[0] + " detenidas, " + counts[1]
+                        + " cachés limpiadas, " + counts[2] + " cierres fallidos y " + counts[3]
+                        + " cachés no disponibles y " + counts[4] + " sin soporte de limpieza selectiva."
+                        + (counts[4] > 0 ? " Android anterior a 13 no ofrece pm clear --cache-only; se conservaron los datos y cachés." : "")
+                        + " No se borraron datos personales.");
+                clearSelection();
             });
         },"PavoCloseAll").start();
+    }
+
+    private String runMaintenanceCommand(String command) {
+        if (RootShell.isRootMode()) return RootShell.run(command, 10000);
+        return ShizukuCommandClient.execute(command, 10000);
+    }
+
+    private void runAccessibilityFallback(List<String> safe) {
+        if (HibernationAccessibilityService.isEnabled(this)) {
+            new AlertDialog.Builder(this).setTitle("Cierre mediante Ajustes")
+                    .setMessage("Sin Shizuku, Android obliga a pasar por las pantallas de Ajustes una por una. Esta alternativa no puede ocultar esos cambios ni borrar la caché de otras apps. Para el proceso discreto, conecta Shizuku y vuelve a intentarlo.")
+                    .setNegativeButton("CANCELAR", null)
+                    .setPositiveButton("CONTINUAR", (d, w) -> {
+                        status.setText("Automatizando los ajustes de Android…");
+                        HibernationAccessibilityService.startBatch(this, safe);
+                        clearSelection();
+                    }).show();
+        } else {
+            new AlertDialog.Builder(this).setTitle("Conecta Shizuku")
+                    .setMessage("Para cerrar aplicaciones y limpiar solo su caché sin Root, conecta Shizuku desde la pantalla principal. La alternativa de Accesibilidad requiere recorrer Ajustes y no permite limpiar la caché.")
+                    .setNegativeButton("CANCELAR", null)
+                    .setPositiveButton("ABRIR AJUSTES", (d, w) -> startActivity(
+                            new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))).show();
+        }
+    }
+
+    private void showCleanupScreen(int total) {
+        cleanupDialog = new Dialog(this);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setGravity(Gravity.CENTER);
+        panel.setPadding(32, 32, 32, 32);
+        panel.setBackgroundColor(0xFF101827);
+        cleanupBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        cleanupBar.setIndeterminate(false);
+        cleanupBar.setMax(total);
+        cleanupBar.setProgress(0);
+        panel.addView(cleanupBar, new LinearLayout.LayoutParams(-1, 18));
+        TextView title = new TextView(this);
+        title.setText("OPTIMIZANDO EL DISPOSITIVO");
+        title.setTextColor(0xFFFFFFFF);
+        title.setTextSize(18);
+        title.setGravity(Gravity.CENTER);
+        title.setPadding(0, 24, 0, 8);
+        panel.addView(title);
+        cleanupProgress = new TextView(this);
+        cleanupProgress.setText("Preparando 0 de " + total + " aplicaciones · 0%");
+        cleanupProgress.setTextColor(0xFF9FB4CE);
+        cleanupProgress.setGravity(Gravity.CENTER);
+        panel.addView(cleanupProgress);
+        if (contentRoot != null) contentRoot.setVisibility(View.INVISIBLE);
+        cleanupDialog.setContentView(panel);
+        cleanupDialog.setCancelable(false);
+        cleanupDialog.setCanceledOnTouchOutside(false);
+        cleanupDialog.show();
+        if (cleanupDialog.getWindow() != null) {
+            cleanupDialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xFF101827));
+            cleanupDialog.getWindow().setLayout(-1, -1);
+            cleanupDialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            android.view.WindowManager.LayoutParams attributes = cleanupDialog.getWindow().getAttributes();
+            attributes.dimAmount = 1.0f;
+            cleanupDialog.getWindow().setAttributes(attributes);
+        }
+    }
+
+    private void dismissCleanupScreen() {
+        if (cleanupDialog != null && cleanupDialog.isShowing()) cleanupDialog.dismiss();
+        cleanupDialog = null;
+        cleanupProgress = null;
+        cleanupBar = null;
+        if (contentRoot != null) contentRoot.setVisibility(View.VISIBLE);
     }
 
     private void clearSelection() {

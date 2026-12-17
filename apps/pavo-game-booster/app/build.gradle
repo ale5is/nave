@@ -1,16 +1,40 @@
-plugins { id 'com.android.application' }
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+def pavoSigningConfigured = System.getenv('PAVO_KEYSTORE_PATH')
+        && System.getenv('PAVO_KEYSTORE_PASSWORD')
+        && System.getenv('PAVO_KEY_ALIAS')
+        && System.getenv('PAVO_KEY_PASSWORD')
 
 android {
     namespace 'com.pavo.gamebooster'
     compileSdk 35
+    buildFeatures { aidl true }
+    packaging {
+        resources {
+            excludes += ['META-INF/versions/9/OSGI-INF/MANIFEST.MF']
+        }
+    }
 
     defaultConfig {
         applicationId 'com.pavo.gamebooster'
         minSdk 21
         targetSdk 35
-        versionCode 3
-        versionName '0.4.0'
+        versionCode 5
+        versionName '0.5.1'
         ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
+    }
+    if (pavoSigningConfigured) {
+        signingConfigs {
+            pavoStable {
+                storeFile file(System.getenv('PAVO_KEYSTORE_PATH'))
+                storePassword System.getenv('PAVO_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('PAVO_KEY_ALIAS')
+                keyPassword System.getenv('PAVO_KEY_PASSWORD')
+            }
+        }
     }
     ndkVersion '27.2.12479018'
     externalNativeBuild {
@@ -20,8 +44,23 @@ android {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
     }
+    kotlinOptions { jvmTarget = '1.8' }
     buildTypes {
-        debug { applicationIdSuffix '.debug'; versionNameSuffix '-debug' }
+        debug {
+            applicationIdSuffix '.debug'
+            versionNameSuffix '-debug'
+            if (pavoSigningConfigured) signingConfig signingConfigs.pavoStable
+        }
         release { minifyEnabled false }
     }
+}
+
+dependencies {
+    // ADB wireless debugging client embedded in Pavo: no separate Shizuku manager app on Android 11+.
+    // 1.3.0 fixes ADB STARTTLS to upgrade the existing socket, matching AOSP/Shizuku.
+    implementation 'com.flyfishxu:kadb:1.3.0'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0'
+    implementation 'dev.rikka.shizuku:api:13.1.5'
+    implementation 'dev.rikka.shizuku:provider:13.1.5'
+    implementation 'androidx.annotation:annotation:1.3.0'
 }

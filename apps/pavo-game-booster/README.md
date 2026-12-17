@@ -1,6 +1,6 @@
 # Pavo Game Booster
 
-Versión de desarrollo: **0.4.0**.
+Versión de desarrollo: **0.5.1**.
 
 Android nativo Java, API mínima 21, target API 35. Combina monitorización, gestión de aplicaciones, perfiles gráficos, diagnóstico/capa GLES experimental y vigilancia térmica.
 
@@ -11,10 +11,14 @@ Android nativo Java, API mínima 21, target API 35. Combina monitorización, ges
 - Temperatura máxima legible desde /sys/class/thermal.
 - Monitor térmico: estado oficial Android 10+ mediante PowerManager, listener en vivo, tendencia min/máx de sensores legibles, temperatura de batería separada, porcentaje/carga y estado de ahorro.
 - Recomendaciones conservadoras según la severidad térmica oficial. No cambia frecuencias, voltajes, governors ni límites térmicos.
-- Comprobación Root, superposición flotante arrastrable con posición recordada y lectura experimental de FPS mediante SurfaceFlinger. La lectura usa el usuario shell de Android para evitar solicitar Root repetidamente; la disponibilidad depende de la ROM, capa y app en primer plano.
+- Modo Root global y opcional, activado/desactivado únicamente desde un botón de la pantalla principal. Solo ese botón puede abrir la autorización de Magisk; las demás secciones nunca solicitan Root por su cuenta y muestran que hace falta activar el modo global.
+- Superposición flotante arrastrable con posición recordada y lectura experimental de FPS mediante SurfaceFlinger. Sin Root usa ADB inalámbrico integrado en Pavo en Android 11+ (UID 2000), o Shizuku en Android 7–10, tanto para identificar la app en primer plano como para consultar `--timestats`/`--latency`; no solicita permiso MediaProjection ni captura la pantalla. Con modo Root global activo puede usar la misma ruta SurfaceFlinger mediante Magisk.
 - Gestor de aplicaciones con pestañas separadas para apps instaladas por el usuario y apps del sistema; recomendación automática conservadora para apps de usuario, excluyendo Pavo, launcher, teclado y servicios de accesibilidad activos. Componentes esenciales Android conocidos quedan protegidos.
 - Panel de resolución/densidad: configuración guiada en el primer inicio, campos personalizados, perfiles 100/90/80/75/67/50% calculados desde la resolución base del dispositivo, aplicación conjunta o independiente y restauración del override guardado. Los perfiles conservan proporción y orientación.
-- El panel de resolución utiliza `wm size`/`wm density` mediante `su`; requiere Root concedido. Antes del primer cambio guarda el override anterior y ofrece una confirmación de 20 segundos con reversión automática de mejor esfuerzo. Pulsa Confirmar para conservar el nuevo ajuste; una vez confirmado, Android mantiene el override aunque cierres Pavo o reinicies. Mantén la pantalla abierta durante la ventana de confirmación. No se anuncia compatibilidad ADB/Shizuku en esta versión.
+- El panel de resolución utiliza `wm size`/`wm density`. Puede funcionar sin Root mediante el ADB integrado de Pavo en Android 11+ (UID shell 2000), mediante Shizuku en Android 7–10 o con el modo Root global opcional. Antes del primer cambio guarda el override anterior y ofrece una confirmación de 20 segundos con reversión automática de mejor esfuerzo. Pulsa Confirmar para conservar el nuevo ajuste; una vez confirmado, Android mantiene el override aunque cierres Pavo o reinicies. Mantén activa la conexión ADB/Shizuku durante la ventana de confirmación.
+- En Android 11/API 30 o superior, Pavo integra su propio cliente ADB inalámbrico (Kadb 1.3.0) y no necesita instalar la aplicación Shizuku. El flujo de emparejamiento usa la notificación RemoteInput de Pavo para introducir el código de seis dígitos. El descubrimiento adapta el algoritmo `AdbMdns` de Shizuku: valida que la dirección anunciada por mDNS pertenezca al propio dispositivo y comprueba que el puerto esté realmente ocupado en `127.0.0.1`; tanto el pairing como la sesión ADB se conectan exclusivamente a ese loopback. La negociación ADB actualiza a TLS sobre el mismo socket (STARTTLS). La conexión se verifica exigiendo UID shell 2000 y todos los comandos pasan por una lista permitida cerrada. La identidad se conserva en el almacenamiento privado de Pavo; el puerto puede cambiar al desactivar/activar Depuración inalámbrica o reiniciar Android, por lo que puede ser necesario reconectar. Pavo incorpora únicamente la lógica necesaria de descubrimiento; no incluye ni necesita el manager/servidor de Shizuku.
+- En Android 7–10/API 24–29 se conserva Shizuku como alternativa sin Root y requiere su aplicación/servidor externo iniciado mediante ADB desde un ordenador. En Android 5/6/API 21–23 solo queda disponible el modo Root global. La biblioteca Shizuku API/Provider sigue empaquetada para esa ruta de compatibilidad.
+- La configuración de la superposición actualiza su vista previa al cambiar cualquier métrica y adapta tamaño de texto, relleno y ancho máximo a la resolución lógica actual. La ventana flotante vuelve a limitar su posición cuando cambia la resolución.
 - Perfiles Game Mode por juego si el sistema los admite.
 - Diagnóstico GLES2 y capa GLES experimental para Android 10+.
 
@@ -30,14 +34,17 @@ Android nativo Java, API mínima 21, target API 35. Combina monitorización, ges
 ## Compilación
 Desde esta carpeta: gradle --no-daemon assembleDebug.
 El workflow del repositorio compila este subproyecto en GitHub Actions con JDK 17, NDK 27.2.12479018 y CMake 3.22.1.
+El APK distribuible se publica como `pavogamebooster.apk`. Pavo Game Booster reutiliza el almacén permanente de PavoHorizon (`PavoHorizon-release.keystore`), sin generar una clave nueva. El único secreto necesario en Actions para este repositorio es `PAVO_SIGNING_KEYSTORE_BASE64`, con el contenido Base64 del archivo `PAVO_ANDROID_DEBUG_KEYSTORE_BASE64.txt`. El workflow ya conoce el alias (`androiddebugkey`) y las contraseñas existentes (`android`), valida el almacén y falla antes de compilar si el secreto falta o no corresponde. Los secretos son propios de cada repositorio: el secreto existente en PavoHorizon no se transfiere automáticamente a `ale5is/nave`. Conserva el keystore original de forma privada: todas las futuras actualizaciones de esta misma aplicación deben usar exactamente esa clave.
 
 ## Seguridad Root
-Root se solicita solo para operaciones privilegiadas. La versión actual puede gestionar cierre de aplicaciones, overrides de resolución/densidad, intervenciones Game Mode y configuración de la capa GLES, con respaldos y restauración donde se indica. No modifica governors, frecuencias CPU/GPU, voltajes ni límites térmicos. Root no elimina las restricciones de seguridad del cargador GLES.
+Root se solicita exclusivamente cuando el usuario activa el botón MODO ROOT DE PAVO en la pantalla principal. Ningún botón de las pantallas internas solicita Root; si el modo global está apagado, las operaciones privilegiadas se rechazan sin abrir Magisk. Desactivar el modo cierra la sesión `su`. Resolución/DPI y FPS pueden funcionar sin Root mediante ADB integrado en Android 11+ o Shizuku en Android 7–10; la identidad shell no equivale a Root y no habilita todas las operaciones privilegiadas. Pavo no modifica governors, frecuencias CPU/GPU, voltajes ni límites térmicos. Root no elimina las restricciones de seguridad del cargador GLES.
 
 ## Gestor de aplicaciones y cierre
 - Separa las aplicaciones instaladas por el usuario de las aplicaciones del sistema. La selección recomendada solo incluye apps de usuario y excluye Pavo, launcher, teclado y servicios de accesibilidad activos. Los componentes Android esenciales conocidos no se pueden seleccionar en la pestaña Sistema.
-- Con Root intenta `am force-stop`; sin Root puede usar Accesibilidad para abrir Ajustes y pulsar Forzar detención. La automatización depende del fabricante/idioma y omite controles no reconocidos. El cierre de apps instaladas puede interrumpir descargas, reproducción, notificaciones o tareas en curso.
+- Con Root, ADB integrado (Android 11+) o Shizuku (Android 7–10) intenta `am force-stop` para cada paquete. La limpieza selectiva usa `pm clear --user current --cache-only` únicamente en Android 13/API 33+, donde existe esa opción. Android 11/12 y versiones anteriores no la ofrecen: Pavo informa la limitación y no usa `pm clear` sin `--cache-only`, porque borraría también los datos privados. Durante la operación se muestra una pantalla de progreso con porcentaje; al terminar vuelve a mostrarse el gestor. El cierre de apps instaladas puede interrumpir descargas, reproducción, notificaciones o tareas en curso.
+- Si no hay Root ni una conexión ADB/Shizuku activa, la alternativa de Accesibilidad recorre Ajustes aplicación por aplicación; no puede ocultar esas pantallas ni borrar caché. Al terminar intenta volver a Pavo.
 - Desde Android 14, una app de terceros no puede finalizar procesos de otras apps mediante killBackgroundProcesses; sin Root/ADB/Shizuku no se garantiza un cierre real.
+- Al apagar el overlay, Pavo detiene el muestreador y desactiva SurfaceFlinger timestats. En la ruta Shizuku elimina su UserService propio sin detener el servidor compartido. En la ruta ADB integrada no crea un proceso auxiliar de shell: la conexión TLS vive dentro del proceso de Pavo y se cierra al apagar el overlay o terminar la limpieza.
 - La hibernación nativa Android 12+ también puede revocar permisos y borrar caché/artefactos; no equivale a este cierre.
 
 ## Perfiles gráficos por juego
@@ -60,6 +67,10 @@ Root se solicita solo para operaciones privilegiadas. La versión actual puede g
 - No se prometen aumentos de FPS. Una reducción de escala puede mejorar carga GPU en algunos juegos, pero también reducir calidad o causar incompatibilidades.
 
 ## Referencias
+- Shizuku API: https://github.com/RikkaApps/Shizuku-API
+- Shizuku UserService y ciclo de vida: https://github.com/RikkaApps/Shizuku-API#userservice
+- Kadb ADB client (Apache-2.0): https://github.com/flyfishxu/Kadb/tree/1.3.0
+- Shizuku ADB mDNS discovery (Apache-2.0): https://github.com/RikkaApps/Shizuku/blob/master/manager/src/main/java/moe/shizuku/manager/adb/AdbMdns.kt
 - Thermal mitigation Android: https://source.android.com/docs/core/power/thermal-mitigation
 - PowerManager API: https://developer.android.com/reference/android/os/PowerManager
 - PerformanceHintManager API: https://developer.android.com/reference/android/os/PerformanceHintManager

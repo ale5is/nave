@@ -3,6 +3,7 @@ package com.pavo.gamebooster;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -11,21 +12,42 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import rikka.shizuku.Shizuku;
 
 public class MainActivity extends Activity {
     private TextView metrics;
     private Button overlayButton;
-    private Button rootFpsButton;
-    private TextView rootFpsStatus;
+    private Button rootModeButton;
+    private Button shizukuButton;
+    private TextView rootModeStatus;
 
-    private static final int REQUEST_SCREEN_CAPTURE = 401;
-    private static final String EXTRA_PROJECTION_RESULT = "pavo_projection_result";
-    private static final String EXTRA_PROJECTION_DATA = "pavo_projection_data";
+    private static final int SHIZUKU_PERMISSION_REQUEST = 7401;
+    private final Shizuku.OnBinderReceivedListener shizukuBinderReceived = () -> {
+        if (shizukuButton != null) shizukuButton.setText("SHIZUKU DISPONIBLE · CONECTAR");
+    };
+    private final Shizuku.OnBinderDeadListener shizukuBinderDead = () -> runOnUiThread(() -> {
+        if (shizukuButton != null) shizukuButton.setText("CONECTAR SHIZUKU · SIN ROOT");
+    });
+    private final Shizuku.OnRequestPermissionResultListener shizukuPermissionResult = (requestCode, grantResult) -> {
+        if (requestCode != SHIZUKU_PERMISSION_REQUEST) return;
+        if (grantResult == PackageManager.PERMISSION_GRANTED) {
+            ShizukuCommandClient.connect(this);
+            runOnUiThread(() -> {
+                updateShizukuButton();
+                android.widget.Toast.makeText(this, "Permiso Shizuku concedido. Conectando servicio sin Root…", android.widget.Toast.LENGTH_LONG).show();
+            });
+        } else {
+            runOnUiThread(() -> android.widget.Toast.makeText(this,
+                    "Shizuku no concedió permiso. FPS y resolución sin Root no estarán disponibles.",
+                    android.widget.Toast.LENGTH_LONG).show());
+        }
+    };
 
     private final android.os.Handler handler = new android.os.Handler();
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
             refreshMetrics();
+            updateShizukuButton();
             handler.postDelayed(this, 1500);
         }
     };
@@ -55,6 +77,26 @@ public class MainActivity extends Activity {
         metrics.setPadding(0, 18, 0, 18);
         layout.addView(metrics);
 
+        rootModeButton = new Button(this);
+        rootModeButton.setOnClickListener(v -> toggleAppRootMode());
+        layout.addView(rootModeButton);
+        rootModeStatus = new TextView(this);
+        rootModeStatus.setTextColor(0xFF9FB4CE);
+        rootModeStatus.setPadding(4, 2, 4, 12);
+        layout.addView(rootModeStatus);
+
+        // Root is opt-in per app session. No screen or feature may request su
+        // implicitly; only the button above can ask Magisk for authorization.
+        RootShell.setUseRoot(false);
+        getSharedPreferences("pavo_overlay", MODE_PRIVATE).edit()
+                .putBoolean("use_root_app", false).apply();
+        updateRootModeButton();
+
+        shizukuButton = new Button(this);
+        shizukuButton.setOnClickListener(v -> connectShizuku());
+        layout.addView(shizukuButton);
+        updateShizukuButton();
+
         addButton(layout, "CONFIGURAR RESOLUCIÓN Y DPI",
                 () -> startActivity(new Intent(this, DisplayTuningActivity.class)));
 
@@ -70,26 +112,20 @@ public class MainActivity extends Activity {
         addButton(layout, "PERFILES GRÁFICOS POR JUEGO",
                 () -> startActivity(new Intent(this, GameGraphicsActivity.class)));
 
-        rootFpsButton = new Button(this);
-        rootFpsButton.setOnClickListener(v -> toggleFpsRootMode());
-        layout.addView(rootFpsButton);
-        rootFpsStatus = new TextView(this);
-        rootFpsStatus.setTextColor(0xFF9FB4CE);
-        rootFpsStatus.setPadding(4, 2, 4, 12);
-        layout.addView(rootFpsStatus);
-
-        RootShell.setUseRoot(getSharedPreferences("pavo_overlay", MODE_PRIVATE)
-                .getBoolean("use_root_fps", false));
-        updateRootFpsButton();
-
         TextView warning = new TextView(this);
-        warning.setText("\nPavo no modifica frecuencias, voltajes ni límites térmicos. Las funciones avanzadas dependen de Android, Root y del fabricante.");
+        warning.setText("\nPavo no modifica frecuencias, voltajes ni límites térmicos. FPS y resolución usan ADB integrado en Android 11+ o Shizuku en Android 7–10, sin Root; otras funciones avanzadas dependen de Android, Root y del fabricante.");
         warning.setTextColor(0xFFFFD18A);
         layout.addView(warning);
 
         ScrollView scroll = new ScrollView(this);
         scroll.addView(layout);
         setContentView(scroll);
+        if (Build.VERSION.SDK_INT >= 24) {
+            Shizuku.addBinderReceivedListenerSticky(shizukuBinderReceived);
+            Shizuku.addBinderDeadListener(shizukuBinderDead);
+            Shizuku.addRequestPermissionResultListener(shizukuPermissionResult);
+        }
+        if (ShizukuCommandClient.isConnected()) updateShizukuButton();
         handler.post(refresh);
         showFirstResolutionSetup();
     }
@@ -100,7 +136,9 @@ public class MainActivity extends Activity {
         prefs.edit().putBoolean("first_setup_seen", true).apply();
         new AlertDialog.Builder(this)
                 .setTitle("Configura tu pantalla")
-                .setMessage("Puedes elegir un perfil adaptado al tamaño de tu celular o introducir resolución y DPI personalizados. Esta opción requiere Root para aplicar cambios.")
+                .setMessage(AdbCompat.isSupported()
+                        ? "Puedes cambiar resolución y DPI con el ADB integrado de Pavo, sin instalar otra app ni activar Root. Solo debes emparejar una vez desde Depuración inalámbrica."
+                        : "Puedes cambiar resolución y DPI con Shizuku (ADB, sin Root) o activar el modo Root desde el botón principal de Pavo.")
                 .setNegativeButton("MÁS TARDE", null)
                 .setPositiveButton("CONFIGURAR", (d, w) ->
                         startActivity(new Intent(this, DisplayTuningActivity.class)))
@@ -138,36 +176,38 @@ public class MainActivity extends Activity {
         overlayButton.setText(running ? "APAGAR MONITOR FPS" : "ENCENDER MONITOR FPS");
     }
 
-    private void toggleFpsRootMode() {
+    private void toggleAppRootMode() {
         android.content.SharedPreferences prefs = getSharedPreferences("pavo_overlay", MODE_PRIVATE);
         if (RootShell.isRootMode()) {
+            // Disable SurfaceFlinger timestats while the authorized root session
+            // is still available, then close that session for every feature.
+            FpsReader.stop();
             RootShell.setUseRoot(false);
-            prefs.edit().putBoolean("use_root_fps", false).apply();
-            updateRootFpsButton();
+            prefs.edit().putBoolean("use_root_app", false).apply();
+            updateRootModeButton();
             restartOverlayIfRunning();
-            android.widget.Toast.makeText(this, "Medidor en modo SIN ROOT", android.widget.Toast.LENGTH_SHORT).show();
+            android.widget.Toast.makeText(this, "Modo Root desactivado para toda la aplicación", android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
-        rootFpsButton.setEnabled(false);
-        rootFpsButton.setText("SOLICITANDO ROOT A MAGISK…");
-        RootShell.retryRootAuthorization();
+        rootModeButton.setEnabled(false);
+        rootModeButton.setText("SOLICITANDO AUTORIZACIÓN A MAGISK…");
         new Thread(() -> {
-            boolean granted = RootShell.isAvailable();
+            boolean granted = RootShell.requestRootAuthorization();
             runOnUiThread(() -> {
-                rootFpsButton.setEnabled(true);
+                rootModeButton.setEnabled(true);
                 if (granted) {
                     RootShell.setUseRoot(true);
-                    prefs.edit().putBoolean("use_root_fps", true).apply();
+                    prefs.edit().putBoolean("use_root_app", true).apply();
                     restartOverlayIfRunning();
-                    android.widget.Toast.makeText(this, "Root concedido: medidor en modo ROOT", android.widget.Toast.LENGTH_LONG).show();
+                    android.widget.Toast.makeText(this, "Root activado para Pavo Game Booster", android.widget.Toast.LENGTH_LONG).show();
                 } else {
                     RootShell.setUseRoot(false);
-                    prefs.edit().putBoolean("use_root_fps", false).apply();
-                    android.widget.Toast.makeText(this, "Magisk no concedió root. Sigue disponible el modo SIN ROOT.", android.widget.Toast.LENGTH_LONG).show();
+                    prefs.edit().putBoolean("use_root_app", false).apply();
+                    android.widget.Toast.makeText(this, "Magisk no concedió Root. La aplicación sigue en modo normal.", android.widget.Toast.LENGTH_LONG).show();
                 }
-                updateRootFpsButton();
+                updateRootModeButton();
             });
-        }, "PavoRootAuthorization").start();
+        }, "PavoAppRootAuthorization").start();
     }
 
     private void restartOverlayIfRunning() {
@@ -178,21 +218,80 @@ public class MainActivity extends Activity {
         handler.postDelayed(this::startOverlay, 400);
     }
 
-    private void updateRootFpsButton() {
-        if (rootFpsButton == null) return;
+    private void updateRootModeButton() {
+        if (rootModeButton == null) return;
         boolean enabled = RootShell.isRootMode();
-        rootFpsButton.setText(enabled ? "DESACTIVAR ROOT · PROBAR SIN ROOT" : "ACTIVAR ROOT · PROBAR CON MAGISK");
-        if (rootFpsStatus != null) {
-            rootFpsStatus.setText(enabled
-                    ? "Modo de medición: ROOT (su / Magisk)"
-                    : "Modo de medición: SIN ROOT (captura de pantalla)");
+        rootModeButton.setText(enabled ? "DESACTIVAR MODO ROOT DE PAVO" : "ACTIVAR MODO ROOT DE PAVO");
+        if (rootModeStatus != null) {
+            rootModeStatus.setText(enabled
+                    ? "Root activado globalmente: las funciones compatibles pueden usar Magisk."
+                    : "Root desactivado: ninguna sección solicitará permisos Root. Usa Shizuku/ADB donde esté disponible.");
+        }
+    }
+
+    private void connectShizuku() {
+        try {
+            if (AdbCompat.isSupported()) {
+                startActivity(new Intent(this, AdbSetupActivity.class));
+                return;
+            }
+            if (Build.VERSION.SDK_INT < 24) {
+                android.widget.Toast.makeText(this, "Esta integración de Shizuku requiere Android 7.0 o superior. En versiones anteriores Pavo sigue disponible, pero FPS sin Root no se activa.", android.widget.Toast.LENGTH_LONG).show();
+                return;
+            }
+            if (!Shizuku.pingBinder()) {
+                Intent launch = getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");
+                if (launch != null) startActivity(launch);
+                else startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/")));
+                android.widget.Toast.makeText(this,
+                        "Inicia Shizuku con Depuración inalámbrica y vuelve a pulsar CONECTAR.",
+                        android.widget.Toast.LENGTH_LONG).show();
+                return;
+            }
+            if (Shizuku.isPreV11()) {
+                android.widget.Toast.makeText(this, "Actualiza Shizuku a una versión compatible con UserService.", android.widget.Toast.LENGTH_LONG).show();
+                return;
+            }
+            if (Shizuku.getUid() != 2000) {
+                android.widget.Toast.makeText(this,
+                        "Para no usar Root, inicia Shizuku desde Depuración inalámbrica (UID shell 2000).",
+                        android.widget.Toast.LENGTH_LONG).show();
+                return;
+            }
+            if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+                Shizuku.requestPermission(SHIZUKU_PERMISSION_REQUEST);
+                shizukuButton.setText("ESPERANDO PERMISO DE SHIZUKU…");
+                return;
+            }
+            ShizukuCommandClient.connect(this);
+            updateShizukuButton();
+            android.widget.Toast.makeText(this,
+                    "Conectando Shizuku. Ya puedes iniciar el monitor FPS sin captura de pantalla.",
+                    android.widget.Toast.LENGTH_LONG).show();
+        } catch (Throwable error) {
+            android.widget.Toast.makeText(this, "No se pudo conectar Shizuku: "
+                    + error.getClass().getSimpleName(), android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void updateShizukuButton() {
+        if (shizukuButton == null) return;
+        if (AdbCompat.isSupported()) {
+            shizukuButton.setText(AdbCompat.isConnected()
+                    ? "ADB INTEGRADO CONECTADO · SIN ROOT"
+                    : "CONFIGURAR ADB INTEGRADO · SIN APP EXTRA");
+        } else {
+            shizukuButton.setText(ShizukuCommandClient.isConnected()
+                    ? "SHIZUKU CONECTADO · FPS Y RESOLUCIÓN SIN ROOT"
+                    : "CONECTAR SHIZUKU · SIN ROOT");
         }
     }
 
     @Override protected void onResume() {
         super.onResume();
         updateOverlayButton();
-        updateRootFpsButton();
+        updateRootModeButton();
+        updateShizukuButton();
     }
 
     private void startOverlay() {
@@ -201,43 +300,24 @@ public class MainActivity extends Activity {
                     Uri.parse("package:" + getPackageName())));
             return;
         }
-        android.content.SharedPreferences prefs = getSharedPreferences("pavo_overlay", MODE_PRIVATE);
-        boolean needsScreenCapture = prefs.getBoolean("show_fps", true) && !RootShell.isRootMode();
-        if (needsScreenCapture) {
-            android.media.projection.MediaProjectionManager manager =
-                    (android.media.projection.MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
-            startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_SCREEN_CAPTURE);
-            return;
-        }
-        launchOverlayService(Activity.RESULT_CANCELED, null);
+        // FPS is sampled through Shizuku (ADB shell) or the explicit global Root mode.
+        launchOverlayService();
     }
 
-    private void launchOverlayService(int resultCode, Intent projectionData) {
+    private void launchOverlayService() {
         Intent service = new Intent(this, OverlayService.class);
-        if (projectionData != null) {
-            service.putExtra(EXTRA_PROJECTION_RESULT, resultCode);
-            service.putExtra(EXTRA_PROJECTION_DATA, projectionData);
-        }
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(service); else startService(service);
         getSharedPreferences("pavo_overlay", MODE_PRIVATE).edit().putBoolean("running", true).apply();
         updateOverlayButton();
     }
 
-    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != REQUEST_SCREEN_CAPTURE) return;
-        if (resultCode == Activity.RESULT_OK && data != null) {
-            launchOverlayService(resultCode, data);
-        } else {
-            android.widget.Toast.makeText(this,
-                    "Sin permiso de captura no se puede medir FPS reales sin ROOT.",
-                    android.widget.Toast.LENGTH_LONG).show();
-            launchOverlayService(Activity.RESULT_CANCELED, null);
-        }
-    }
-
     @Override protected void onDestroy() {
         handler.removeCallbacks(refresh);
+        if (Build.VERSION.SDK_INT >= 24) {
+            Shizuku.removeBinderReceivedListener(shizukuBinderReceived);
+            Shizuku.removeBinderDeadListener(shizukuBinderDead);
+            Shizuku.removeRequestPermissionResultListener(shizukuPermissionResult);
+        }
         super.onDestroy();
     }
 }
