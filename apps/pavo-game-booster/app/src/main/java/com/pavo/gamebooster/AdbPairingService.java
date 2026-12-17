@@ -49,8 +49,6 @@ public final class AdbPairingService extends Service {
     private NsdManager nsd;
     private NsdManager.DiscoveryListener listener;
     private NsdManager.DiscoveryListener connectListener;
-    private Object pairingInfoCallback;
-    private Object connectInfoCallback;
     private WifiManager.MulticastLock multicastLock;
     private final ArrayDeque<NsdServiceInfo> pairingQueue = new ArrayDeque<>();
     private final ArrayDeque<NsdServiceInfo> connectQueue = new ArrayDeque<>();
@@ -253,7 +251,6 @@ public final class AdbPairingService extends Service {
         Set<String> seen = forConnect ? connectSeen : pairingSeen;
         String serviceKey = forConnect ? connectServiceKey : pairingServiceKey;
         String resolvingKey = forConnect ? connectResolvingKey : pairingResolvingKey;
-        boolean activeCandidate = key.equals(serviceKey) || key.equals(resolvingKey);
         if (!seen.contains(key) && !candidateGenerations.containsKey(key)
                 && !key.equals(serviceKey) && !key.equals(resolvingKey)) return;
         ArrayDeque<NsdServiceInfo> queue = forConnect ? connectQueue : pairingQueue;
@@ -269,7 +266,6 @@ public final class AdbPairingService extends Service {
             if (key.equals(pairingServiceKey)) { pairingHosts.clear(); pairingPort = 0; pairingServiceKey = null; }
             if (key.equals(pairingResolvingKey)) { resolving = false; pairingResolutionToken = 0; pairingResolvingKey = null; }
         }
-        if (activeCandidate) unregisterInfoCallback(forConnect);
         resolveNext(forConnect, active);
     }
 
@@ -277,12 +273,10 @@ public final class AdbPairingService extends Service {
         if (!isCurrent(candidate, forConnect)) return;
         if (forConnect) {
             connectListener = null; connectDiscovering = false; connectResolving = false; connectResolutionToken = 0; connectResolvingKey = null; connectQueue.clear();
-            unregisterInfoCallback(true);
             for (String key : connectSeen) { candidateGenerations.remove(key); resolveRetryTokens.remove(key); resolveRetryCounts.remove(key); }
             connectSeen.clear();
         } else {
             listener = null; discovering = false; resolving = false; pairingResolutionToken = 0; pairingResolvingKey = null; pairingQueue.clear();
-            unregisterInfoCallback(false);
             for (String key : pairingSeen) { candidateGenerations.remove(key); resolveRetryTokens.remove(key); resolveRetryCounts.remove(key); }
             pairingSeen.clear();
         }
@@ -309,118 +303,22 @@ public final class AdbPairingService extends Service {
             int activeToken = forConnect ? connectResolutionToken : pairingResolutionToken;
             boolean stillResolving = forConnect ? connectResolving : resolving;
             if (activeToken != resolutionToken || !stillResolving) return;
-            Object callback = forConnect ? connectInfoCallback : pairingInfoCallback;
-            boolean unregisterRequested = unregisterInfoCallback(forConnect);
-            // Live NSD callbacks report onServiceInfoCallbackUnregistered;
-            // wait for that acknowledgement before scheduling another one.
-            if (!supportsLiveServiceInfo() || callback == null) {
-                handleResolveFailure(candidate, forConnect, active, candidateKey, candidateGeneration, resolutionToken);
-            } else if (!unregisterRequested) {
-                restoreInfoCallback(forConnect, callback);
-                scheduleInfoCallbackUnregisterRetry(candidate, forConnect, active, candidateKey,
-                        candidateGeneration, resolutionToken, callback, 1);
-            }
+            handleResolveFailure(candidate, forConnect, active, candidateKey, candidateGeneration, resolutionToken);
         }, 10000);
         try {
-            if (supportsLiveServiceInfo()) {
-                NsdManager.ServiceInfoCallback callback = new NsdManager.ServiceInfoCallback() {
-                    private boolean resolvedOnce;
-                    private boolean abandoned;
-                    private boolean advanceAfterUnregister;
-                    @Override public void onServiceUpdated(NsdServiceInfo info) {
-                        if (abandoned) return;
-                        if (!isCurrent(active, forConnect)
-                                || !isCandidateCurrent(candidateKey, candidateGeneration,
-                                    forConnect ? connectSeen : pairingSeen)) return;
-                        if (!resolvedOnce) {
-                            if ((forConnect ? connectResolutionToken : pairingResolutionToken) != resolutionToken) return;
-                            resolvedOnce = true;
-                            if (!handleResolvedCandidate(candidate, forConnect, active, candidateKey, candidateGeneration, resolutionToken, info)) {
-                                if (isCandidateCurrent(candidateKey, candidateGeneration,
-                                        forConnect ? connectSeen : pairingSeen)
-                                        && shouldRetryLoopbackProbe(info)) {
-                                    // Keep this live callback registered; retry only
-                                    // the loopback bind probe using the latest snapshot.
-                                    scheduleUpdatedProbeRetry(info, forConnect, active, candidateKey, candidateGeneration);
-                                } else {
-                                    // Permanent/non-local candidate: release this
-                                    // callback, then advance only after Android ACKs.
-                                    abandoned = true;
-                                    advanceAfterUnregister = true;
-                                    boolean unregisterRequested = unregisterInfoCallback(forConnect);
-                                    if (!unregisterRequested) {
-                                        if (forConnect) connectInfoCallback = this; else pairingInfoCallback = this;
-                                        abandoned = false;
-                                        scheduleInfoCallbackUnregisterRetry(candidate, forConnect, active,
-                                                candidateKey, candidateGeneration, 0, this, 1);
-                                    }
-                                }
-                            }
-                        } else {
-                            handleUpdatedCandidate(candidateKey, forConnect, active, candidateGeneration, info);
-                        }
-                    }
-                    @Override public void onServiceInfoCallbackRegistrationFailed(int errorCode) {
-                        if (resolvedOnce) return;
-                        clearInfoCallbackIfSame(forConnect, this);
-                        handleResolveFailure(candidate, forConnect, active, candidateKey, candidateGeneration, resolutionToken);
-                    }
-                    @Override public void onServiceInfoCallbackUnregistered() {
-                        clearInfoCallbackIfSame(forConnect, this);
-                        if (!resolvedOnce) {
-                            handleResolveFailure(candidate, forConnect, active, candidateKey, candidateGeneration, resolutionToken);
-                        } else if (advanceAfterUnregister && isCurrent(active, forConnect)
-                                && isCandidateCurrent(candidateKey, candidateGeneration,
-                                    forConnect ? connectSeen : pairingSeen)) {
-                            resolveNext(forConnect, active);
-                        } else if (!abandoned && isCurrent(active, forConnect)
-                                && isCandidateCurrent(candidateKey, candidateGeneration,
-                                    forConnect ? connectSeen : pairingSeen)) {
-                            if (candidateKey.endsWith("|")) return;
-                            if (forConnect && candidateKey.equals(connectServiceKey)) {
-                                connectHosts.clear(); connectPort = 0; connectServiceKey = null;
-                            } else if (!forConnect && candidateKey.equals(pairingServiceKey)) {
-                                pairingHosts.clear(); pairingPort = 0; pairingServiceKey = null;
-                            }
-                            scheduleResolveRetry(candidate, forConnect, active, candidateKey, candidateGeneration,
-                                    forConnect ? connectSeen : pairingSeen,
-                                    forConnect ? connectQueue : pairingQueue);
-                        }
-                    }
-                    @Override public void onServiceLost() {
-                        clearInfoCallbackIfSame(forConnect, this);
-                        if (!candidateKey.endsWith("|")) handleServiceLost(candidateKey, forConnect, active);
-                    }
-                };
-                if (forConnect) connectInfoCallback = callback; else pairingInfoCallback = callback;
-                nsd.registerServiceInfoCallback(candidate, command -> main.post(command), callback);
-            } else {
-                nsd.resolveService(candidate, new NsdManager.ResolveListener() {
-                    @Override public void onResolveFailed(NsdServiceInfo info, int errorCode) {
-                        handleResolveFailure(candidate, forConnect, active, candidateKey, candidateGeneration, resolutionToken);
-                    }
-                    @Override public void onServiceResolved(NsdServiceInfo info) {
-                        handleResolvedCandidate(candidate, forConnect, active, candidateKey, candidateGeneration, resolutionToken, info);
-                    }
-                });
-            }
+            // Match Shizuku's AdbMdns flow: resolve one DNS-SD record at a
+            // time, then re-resolve the same discovered service on retry.
+            nsd.resolveService(candidate, new NsdManager.ResolveListener() {
+                @Override public void onResolveFailed(NsdServiceInfo info, int errorCode) {
+                    handleResolveFailure(candidate, forConnect, active, candidateKey, candidateGeneration, resolutionToken);
+                }
+                @Override public void onServiceResolved(NsdServiceInfo info) {
+                    handleResolvedCandidate(candidate, forConnect, active, candidateKey, candidateGeneration, resolutionToken, info);
+                }
+            });
         } catch (Throwable error) {
-            Object callback = forConnect ? connectInfoCallback : pairingInfoCallback;
-            boolean unregisterRequested = unregisterInfoCallback(forConnect);
-            if (!supportsLiveServiceInfo() || callback == null || !unregisterRequested) {
-                handleResolveFailure(candidate, forConnect, active, candidateKey, candidateGeneration, resolutionToken);
-            }
+            handleResolveFailure(candidate, forConnect, active, candidateKey, candidateGeneration, resolutionToken);
         }
-    }
-
-    private boolean supportsLiveServiceInfo() {
-        return Build.VERSION.SDK_INT >= 33
-                && SdkExtensions.getExtensionVersion(Build.VERSION_CODES.TIRAMISU) >= 22;
-    }
-
-    private void clearInfoCallbackIfSame(boolean forConnect, Object callback) {
-        if (forConnect && connectInfoCallback == callback) connectInfoCallback = null;
-        else if (!forConnect && pairingInfoCallback == callback) pairingInfoCallback = null;
     }
 
     private void handleResolveFailure(NsdServiceInfo candidate, boolean forConnect,
@@ -451,18 +349,16 @@ public final class AdbPairingService extends Service {
         if (forConnect) connectResolvingKey = null; else pairingResolvingKey = null;
         Set<String> seen = forConnect ? connectSeen : pairingSeen;
         if (!isCandidateCurrent(key, generation, seen)) {
-            if (!supportsLiveServiceInfo()) resolveNext(forConnect, active);
+            resolveNext(forConnect, active);
             return false;
         }
         int port = info.getPort();
         List<String> hosts = adbLoopbackHosts(info, port);
         if (hosts.isEmpty() || port < 1 || port > 65535) {
-            if (!supportsLiveServiceInfo()) {
-                resolveNext(forConnect, active);
-                if (shouldRetryLoopbackProbe(info)) {
-                    scheduleResolveRetry(candidate, forConnect, active, key, generation, seen,
-                            forConnect ? connectQueue : pairingQueue);
-                }
+            resolveNext(forConnect, active);
+            if (shouldRetryLoopbackProbe(info)) {
+                scheduleResolveRetry(candidate, forConnect, active, key, generation, seen,
+                        forConnect ? connectQueue : pairingQueue);
             }
             return false;
         }
@@ -478,43 +374,6 @@ public final class AdbPairingService extends Service {
             if (pendingCode != null && !connecting) { String code = pendingCode; pendingCode = null; pair(code); }
         }
         return true;
-    }
-
-    private void handleUpdatedCandidate(String key, boolean forConnect,
-                                        NsdManager.DiscoveryListener active, int generation,
-                                        NsdServiceInfo info) {
-        if (!isCurrent(active, forConnect)
-                || !isCandidateCurrent(key, generation, forConnect ? connectSeen : pairingSeen)) return;
-        int port = info.getPort();
-        List<String> hosts = adbLoopbackHosts(info, port);
-        if (hosts.isEmpty() || port < 1 || port > 65535) {
-            if (forConnect && key.equals(connectServiceKey)) {
-                connectHosts.clear(); connectPort = 0; connectServiceKey = null;
-            } else if (!forConnect && key.equals(pairingServiceKey)) {
-                pairingHosts.clear(); pairingPort = 0; pairingServiceKey = null;
-            }
-            if (supportsLiveServiceInfo() && shouldRetryLoopbackProbe(info)) {
-                scheduleUpdatedProbeRetry(info, forConnect, active, key, generation);
-            } else if (!supportsLiveServiceInfo() && shouldRetryLoopbackProbe(info)) {
-                scheduleResolveRetry(info, forConnect, active, key, generation,
-                        forConnect ? connectSeen : pairingSeen,
-                        forConnect ? connectQueue : pairingQueue);
-            }
-            return;
-        }
-        resolveRetryTokens.remove(key);
-        resolveRetryCounts.remove(key);
-        if (forConnect) {
-            connectHosts = hosts;
-            connectPort = port;
-            connectServiceKey = key;
-            if ((pairedThisSession || AdbCompat.hasIdentity(AdbPairingService.this)) && !connecting) connect();
-        } else {
-            pairingHosts = hosts;
-            pairingPort = port;
-            pairingServiceKey = key;
-            if (pendingCode != null && !connecting) { String code = pendingCode; pendingCode = null; pair(code); }
-        }
     }
 
     private boolean isCandidateCurrent(String key, int generation, Set<String> seen) {
@@ -550,26 +409,6 @@ public final class AdbPairingService extends Service {
         }, retryDelayMs);
     }
 
-    /** Re-probe a live NSD snapshot without registering a second callback. */
-    private void scheduleUpdatedProbeRetry(NsdServiceInfo info, boolean forConnect,
-                                           NsdManager.DiscoveryListener active, String key,
-                                           int generation) {
-        Set<String> seen = forConnect ? connectSeen : pairingSeen;
-        if (!isCurrent(active, forConnect) || !isCandidateCurrent(key, generation, seen)) return;
-        int attempts = Math.min(5, resolveRetryCounts.getOrDefault(key, 0) + 1);
-        resolveRetryCounts.put(key, attempts);
-        int retryToken = ++nextResolveRetryToken;
-        resolveRetryTokens.put(key, retryToken);
-        long retryDelayMs = Math.min(15000L, 1200L << (attempts - 1));
-        main.postDelayed(() -> {
-            Integer activeToken = resolveRetryTokens.get(key);
-            if (!isCurrent(active, forConnect) || !isCandidateCurrent(key, generation, seen)
-                    || activeToken == null || activeToken != retryToken) return;
-            resolveRetryTokens.remove(key);
-            handleUpdatedCandidate(key, forConnect, active, generation, info);
-        }, retryDelayMs);
-    }
-
     private boolean acquireMulticastLock() {
         if (Build.VERSION.SDK_INT >= 33
                 && SdkExtensions.getExtensionVersion(Build.VERSION_CODES.TIRAMISU) >= 7) return true;
@@ -587,47 +426,6 @@ public final class AdbPairingService extends Service {
         WifiManager.MulticastLock lock = multicastLock;
         multicastLock = null;
         if (lock != null) { try { if (lock.isHeld()) lock.release(); } catch (Throwable ignored) {} }
-    }
-
-    private boolean unregisterInfoCallback(boolean forConnect) {
-        Object callback = forConnect ? connectInfoCallback : pairingInfoCallback;
-        if (forConnect) connectInfoCallback = null; else pairingInfoCallback = null;
-        if (callback == null || nsd == null) return false;
-        try {
-            nsd.unregisterServiceInfoCallback((NsdManager.ServiceInfoCallback) callback);
-            return true;
-        } catch (Throwable error) {
-            Log.w(TAG, "Could not unregister NSD service-info callback", error);
-            return false;
-        }
-    }
-
-    private void restoreInfoCallback(boolean forConnect, Object callback) {
-        if (forConnect) connectInfoCallback = callback; else pairingInfoCallback = callback;
-    }
-
-    /** Retry unregistering the same live callback; never register a duplicate while it is active. */
-    private void scheduleInfoCallbackUnregisterRetry(NsdServiceInfo candidate, boolean forConnect,
-                                                     NsdManager.DiscoveryListener active, String key,
-                                                     int generation, int resolutionToken,
-                                                     Object callback, int attempts) {
-        int retryToken = ++nextResolveRetryToken;
-        resolveRetryTokens.put(key, retryToken);
-        long retryDelayMs = Math.min(15000L, 1200L << (Math.min(5, attempts) - 1));
-        main.postDelayed(() -> {
-            Integer activeRetry = resolveRetryTokens.get(key);
-            int activeResolution = forConnect ? connectResolutionToken : pairingResolutionToken;
-            Object currentCallback = forConnect ? connectInfoCallback : pairingInfoCallback;
-            if (!isCurrent(active, forConnect) || !isCandidateCurrent(key, generation,
-                    forConnect ? connectSeen : pairingSeen)
-                    || activeRetry == null || activeRetry != retryToken
-                    || activeResolution != resolutionToken || currentCallback != callback) return;
-            resolveRetryTokens.remove(key);
-            if (unregisterInfoCallback(forConnect)) return;
-            restoreInfoCallback(forConnect, callback);
-            scheduleInfoCallbackUnregisterRetry(candidate, forConnect, active, key, generation,
-                    resolutionToken, callback, Math.min(5, attempts + 1));
-        }, retryDelayMs);
     }
 
     private void pair(String code) {
@@ -820,7 +618,6 @@ public final class AdbPairingService extends Service {
         listener = null;
         discovering = false;
         resolving = false; pairingResolutionToken = 0; pairingResolvingKey = null;
-        unregisterInfoCallback(false);
         pairingQueue.clear();
         for (String key : pairingSeen) { candidateGenerations.remove(key); resolveRetryTokens.remove(key); resolveRetryCounts.remove(key); }
         pairingSeen.clear();
@@ -833,7 +630,6 @@ public final class AdbPairingService extends Service {
         connectListener = null;
         connectDiscovering = false;
         connectResolving = false; connectResolutionToken = 0; connectResolvingKey = null;
-        unregisterInfoCallback(true);
         connectQueue.clear();
         for (String key : connectSeen) { candidateGenerations.remove(key); resolveRetryTokens.remove(key); resolveRetryCounts.remove(key); }
         connectSeen.clear();
