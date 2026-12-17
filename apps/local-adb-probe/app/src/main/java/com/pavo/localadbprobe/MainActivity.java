@@ -69,7 +69,7 @@ public final class MainActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         buildUi();
-        append("PAVO LOCAL ADB DIAGNOSTIC INTEGRAL 4.0");
+        append("PAVO LOCAL ADB DIAGNOSTIC INTEGRAL 5.0");
         append("Android: " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")");
         append("Destino: 127.0.0.1 (este mismo TV)");
         append("La prueba usa una identidad RSA propia guardada en el almacenamiento privado de esta app.");
