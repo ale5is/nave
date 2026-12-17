@@ -1,0 +1,61 @@
+name: Pavo Local ADB Probe APK
+run-name: Local ADB Probe · ${{ github.ref_name }} · #${{ github.run_number }}
+
+on:
+  push:
+    branches:
+      - test/local-adb-loopback-probe
+    paths:
+      - 'apps/local-adb-probe/**'
+      - '.github/workflows/local-adb-loopback-probe.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: local-adb-probe-${{ github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build Android 5+ diagnostic APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build diagnostic APK
+        working-directory: apps/local-adb-probe
+        run: gradle --no-daemon --stacktrace clean assembleDebug
+
+      - name: Verify APK and minimum Android version
+        run: |
+          set -euo pipefail
+          APK="apps/local-adb-probe/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          aapt dump badging "$APK" | grep "sdkVersion:'21'"
+          apksigner verify --verbose "$APK"
+          sha256sum "$APK"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: pavo-local-adb-probe
+          path: apps/local-adb-probe/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
