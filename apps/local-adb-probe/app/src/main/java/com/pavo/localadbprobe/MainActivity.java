@@ -1,13 +1,16 @@
 package com.pavo.localadbprobe;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.text.InputType;
-import android.view.Gravity;
+import android.util.Base64;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
@@ -15,13 +18,27 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.OutputStream;
+import java.math.BigInteger;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.security.KeyFactory;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.Signature;
+import java.security.interfaces.RSAPublicKey;
+import java.security.spec.PKCS8EncodedKeySpec;
+import java.security.spec.X509EncodedKeySpec;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -30,25 +47,30 @@ public final class MainActivity extends Activity {
     private static final int ADB_CNXN = 0x4e584e43;
     private static final int ADB_AUTH = 0x48545541;
     private static final int ADB_STLS = 0x534c5453;
-    private static final int[] CANDIDATE_PORTS = {5555, 5556, 5557, 5558, 5037, 37099};
+    private static final int AUTH_TOKEN = 1;
+    private static final int AUTH_SIGNATURE = 2;
+    private static final int AUTH_PUBLIC_KEY = 3;
+    private static final int REQ_STORAGE = 41;
+    private static final int[] CANDIDATE_PORTS = {5555, 5556, 5557, 5558};
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final StringBuilder report = new StringBuilder();
     private TextView output;
     private EditText portInput;
+    private Button authButton;
     private Button scanButton;
-    private Button testButton;
+    private File logFile;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         buildUi();
-        append("PAVO LOCAL ADB TEST 1.0");
+        append("PAVO LOCAL ADB AUTH TEST 2.0");
         append("Android: " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")");
-        append("ABI: " + (Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "desconocida"));
-        append("Destino fijo: 127.0.0.1 (este mismo TV)");
-        append("");
-        append("Esta prueba NO activa ADB, NO cambia propiedades y NO ejecuta comandos shell.");
-        append("Solo comprueba puertos locales y envía el saludo inicial del protocolo ADB.");
+        append("Destino: 127.0.0.1 (este mismo TV)");
+        append("La prueba usa una identidad RSA propia guardada en el almacenamiento privado de esta app.");
+        append("No ejecuta comandos shell, no cambia propiedades y no reinicia adbd.");
+        ensureLogFile();
+        persistReport();
     }
 
     private void buildUi() {
@@ -59,15 +81,15 @@ public final class MainActivity extends Activity {
         root.setFocusableInTouchMode(true);
 
         TextView title = new TextView(this);
-        title.setText("Pavo · Diagnóstico ADB local");
-        title.setTextSize(24);
+        title.setText("Pavo · Autenticación ADB local");
+        title.setTextSize(23);
         title.setTextColor(0xff80cbc4);
         root.addView(title);
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("Comprueba si el propio Android TV acepta ADB en loopback.");
-        subtitle.setTextSize(16);
-        subtitle.setPadding(0, dp(6), 0, dp(14));
+        subtitle.setText("Prueba la autenticación RSA con el ADB del propio televisor.");
+        subtitle.setTextSize(15);
+        subtitle.setPadding(0, dp(6), 0, dp(10));
         root.addView(subtitle);
 
         LinearLayout row = new LinearLayout(this);
@@ -78,24 +100,28 @@ public final class MainActivity extends Activity {
         portInput.setTextSize(18);
         portInput.setInputType(InputType.TYPE_CLASS_NUMBER);
         portInput.setHint("Puerto");
-        row.addView(portInput, new LinearLayout.LayoutParams(dp(130), dp(54)));
+        row.addView(portInput, new LinearLayout.LayoutParams(dp(110), dp(54)));
 
-        testButton = new Button(this);
-        testButton.setText("Probar puerto");
-        row.addView(testButton, new LinearLayout.LayoutParams(-2, dp(54)));
+        Button probeButton = new Button(this);
+        probeButton.setText("Solo detectar");
+        row.addView(probeButton, new LinearLayout.LayoutParams(0, dp(54), 1f));
         root.addView(row);
 
+        authButton = new Button(this);
+        authButton.setText("Autenticar ADB local");
+        root.addView(authButton, new LinearLayout.LayoutParams(-1, dp(56)));
+
         scanButton = new Button(this);
-        scanButton.setText("Buscar puertos ADB locales");
-        root.addView(scanButton, new LinearLayout.LayoutParams(-1, dp(54)));
+        scanButton.setText("Buscar puertos locales");
+        root.addView(scanButton, new LinearLayout.LayoutParams(-1, dp(50)));
 
         Button copyButton = new Button(this);
         copyButton.setText("Copiar informe");
-        root.addView(copyButton, new LinearLayout.LayoutParams(-1, dp(48)));
+        root.addView(copyButton, new LinearLayout.LayoutParams(-1, dp(46)));
 
         ScrollView scroll = new ScrollView(this);
         output = new TextView(this);
-        output.setTextSize(14);
+        output.setTextSize(13);
         output.setTextColor(0xffeeeeee);
         output.setTypeface(android.graphics.Typeface.MONOSPACE);
         output.setTextIsSelectable(true);
@@ -105,23 +131,63 @@ public final class MainActivity extends Activity {
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         setContentView(root);
 
-        testButton.setOnClickListener(v -> {
-            int port;
-            try { port = Integer.parseInt(portInput.getText().toString().trim()); }
-            catch (Exception e) { append("Puerto inválido."); return; }
-            if (port < 1 || port > 65535) { append("El puerto debe estar entre 1 y 65535."); return; }
-            runAsync(() -> probeAndReport(port));
+        probeButton.setOnClickListener(v -> {
+            int port = selectedPort();
+            if (port > 0) runAsync(() -> probeOnly(port));
+        });
+        authButton.setOnClickListener(v -> {
+            int port = selectedPort();
+            if (port > 0) {
+                if (!hasLogPermission()) {
+                    requestLogPermission();
+                    return;
+                }
+                runAsync(() -> authenticate(port));
+            }
         });
         scanButton.setOnClickListener(v -> runAsync(() -> {
-            append("=== BÚSQUEDA LOCAL ===");
-            for (int port : CANDIDATE_PORTS) probeAndReport(port);
-            append("=== FIN DE BÚSQUEDA ===");
+            append("=== ESCANEO LOCAL ===");
+            for (int port : CANDIDATE_PORTS) probeOnly(port);
+            append("=== FIN DEL ESCANEO ===");
         }));
         copyButton.setOnClickListener(v -> {
             ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-            cm.setPrimaryClip(ClipData.newPlainText("Pavo ADB local report", report.toString()));
+            cm.setPrimaryClip(ClipData.newPlainText("Pavo ADB auth report", report.toString()));
             append("Informe copiado al portapapeles.");
         });
+    }
+
+    private int selectedPort() {
+        try {
+            int p = Integer.parseInt(portInput.getText().toString().trim());
+            if (p >= 1 && p <= 65535) return p;
+        } catch (Exception ignored) { }
+        append("Puerto inválido. Usa un valor entre 1 y 65535.");
+        return -1;
+    }
+
+    private boolean hasLogPermission() {
+        return Build.VERSION.SDK_INT < 23 ||
+                checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void requestLogPermission() {
+        if (Build.VERSION.SDK_INT >= 23) {
+            requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQ_STORAGE);
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_STORAGE) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                ensureLogFile();
+                append("Permiso concedido. El informe se guardará en Descargas.");
+                append("Pulsa otra vez «Autenticar ADB local» para iniciar la prueba.");
+            } else {
+                append("Permiso de almacenamiento denegado. La prueba RSA no se inicia porque solicitaste guardar el log en Descargas.");
+            }
+        }
     }
 
     private void runAsync(Runnable task) {
@@ -135,88 +201,273 @@ public final class MainActivity extends Activity {
 
     private void setBusy(boolean busy) {
         runOnUiThread(() -> {
+            authButton.setEnabled(!busy);
             scanButton.setEnabled(!busy);
-            testButton.setEnabled(!busy);
         });
     }
 
-    private void probeAndReport(int port) {
+    private void probeOnly(int port) {
         append("");
         append("--- 127.0.0.1:" + port + " ---");
         try (Socket socket = new Socket()) {
-            socket.connect(new InetSocketAddress("127.0.0.1", port), 700);
-            socket.setSoTimeout(1400);
+            socket.connect(new InetSocketAddress("127.0.0.1", port), 800);
+            socket.setSoTimeout(1800);
             append("TCP: ABIERTO");
-            byte[] greeting = makeCnxn();
-            OutputStream out = socket.getOutputStream();
-            out.write(greeting);
-            out.flush();
-
-            DataInputStream in = new DataInputStream(socket.getInputStream());
-            byte[] header = new byte[24];
-            in.readFully(header);
-            ByteBuffer h = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN);
-            int command = h.getInt();
-            int arg0 = h.getInt();
-            int arg1 = h.getInt();
-            int length = h.getInt();
-            int checksum = h.getInt();
-            int magic = h.getInt();
-
-            if (length < 0 || length > 1024 * 1024 || magic != (command ^ 0xffffffff)) {
-                append("Protocolo: respuesta no reconocida (no confirma ADB).");
-                return;
-            }
-            byte[] payload = new byte[length];
-            if (length > 0) in.readFully(payload);
-
-            if (command == ADB_AUTH) {
-                append("ADB: DETECTADO · AUTH requerido");
-                append("El daemon respondió al saludo ADB y solicita autenticación RSA.");
-                append("arg0=" + arg0 + " arg1=" + arg1 + " checksum=" + checksum);
-            } else if (command == ADB_CNXN) {
-                append("ADB: DETECTADO · CNXN");
-                append("El daemon aceptó el saludo inicial. No se ejecutó ningún shell.");
-                append("Versión=" + arg0 + " maxData=" + arg1);
-                append("Banner=" + new String(payload, StandardCharsets.UTF_8));
-            } else if (command == ADB_STLS) {
-                append("ADB: DETECTADO · STLS (solicita TLS)");
-                append("Este APK de diagnóstico no continúa el intercambio TLS.");
-            } else {
-                append(String.format(Locale.US, "TCP abierto; respuesta ADB desconocida: 0x%08x", command));
-            }
-        } catch (java.net.ConnectException e) {
-            append("TCP: CERRADO / conexión rechazada.");
-        } catch (java.net.SocketTimeoutException e) {
-            append("TCP abierto, pero sin respuesta ADB válida dentro del tiempo límite.");
-            append("Puede ser otro servicio o un daemon que no respondió al saludo.");
-        } catch (java.io.EOFException e) {
-            append("El puerto aceptó TCP, pero cerró antes de responder al protocolo ADB.");
+            sendPacket(socket.getOutputStream(), ADB_CNXN, 0x01000000, 4096,
+                    "host::\\0".getBytes(StandardCharsets.UTF_8));
+            Packet p = readPacket(new DataInputStream(socket.getInputStream()));
+            describePacket(p);
         } catch (Exception e) {
-            append("Error: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+            append("No se detectó respuesta ADB: " + e.getClass().getSimpleName() + ": " + e.getMessage());
         }
     }
 
-    private byte[] makeCnxn() {
-        byte[] payload = "host::\0".getBytes(StandardCharsets.UTF_8);
+    private void authenticate(int port) {
+        append("");
+        append("=== AUTENTICACIÓN ADB RSA ===");
+        append("Conectando a 127.0.0.1:" + port);
+        if (!hasLogPermission()) {
+            append("Falta permiso para escribir el informe en Descargas.");
+            return;
+        }
+        ensureLogFile();
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress("127.0.0.1", port), 1500);
+            socket.setSoTimeout(2500);
+            DataInputStream in = new DataInputStream(socket.getInputStream());
+            OutputStream out = socket.getOutputStream();
+            append("TCP conectado.");
+            sendPacket(out, ADB_CNXN, 0x01000000, 4096, "host::\\0".getBytes(StandardCharsets.UTF_8));
+
+            Packet first = readPacket(in);
+            if (first.command != ADB_AUTH || first.arg0 != AUTH_TOKEN || first.payload.length != 20) {
+                describePacket(first);
+                append("El daemon no envió un desafío AUTH_TOKEN estándar; se detiene sin enviar credenciales.");
+                return;
+            }
+            append("AUTH_TOKEN recibido (20 bytes).");
+            KeyPair pair = loadOrCreateKeyPair();
+            append("Identidad RSA de Pavo lista (2048 bits, persistente en datos privados de la app).");
+
+            byte[] signature = signToken(pair, first.payload);
+            sendPacket(out, ADB_AUTH, AUTH_SIGNATURE, 0, signature);
+            append("AUTH_SIGNATURE enviado.");
+
+            Packet response = readPacket(in);
+            if (response.command == ADB_CNXN) {
+                reportCnxn(response);
+                return;
+            }
+            if (response.command != ADB_AUTH || response.arg0 != AUTH_TOKEN) {
+                describePacket(response);
+                append("Respuesta inesperada después de la firma.");
+                return;
+            }
+
+            append("El daemon no aceptó la firma inicial; enviando clave pública ADB para autorización.");
+            byte[] publicKey = encodeAdbPublicKey((RSAPublicKey) pair.getPublic());
+            sendPacket(out, ADB_AUTH, AUTH_PUBLIC_KEY, 0, publicKey);
+            append("AUTH_PUBLIC_KEY enviado.");
+            append("Si aparece un diálogo de autorización ADB en el TV, acepta la clave de Pavo.");
+            append("Esperando respuesta del daemon hasta 30 segundos...");
+            socket.setSoTimeout(30000);
+
+            long deadline = System.currentTimeMillis() + 30000;
+            while (System.currentTimeMillis() < deadline) {
+                try {
+                    Packet p = readPacket(in);
+                    if (p.command == ADB_CNXN) {
+                        reportCnxn(p);
+                        return;
+                    }
+                    if (p.command == ADB_AUTH) {
+                        append("El daemon volvió a solicitar autenticación (AUTH arg0=" + p.arg0 + ").");
+                        if (p.arg0 == AUTH_TOKEN && p.payload.length == 20) {
+                            sendPacket(out, ADB_AUTH, AUTH_SIGNATURE, 0, signToken(pair, p.payload));
+                            append("Nuevo AUTH_SIGNATURE enviado.");
+                        }
+                        continue;
+                    }
+                    describePacket(p);
+                    if (p.command == ADB_STLS) append("El daemon solicita TLS; esta prueba no implementa TLS.");
+                } catch (java.net.SocketTimeoutException timeout) {
+                    append("Tiempo de espera agotado; no se recibió CNXN.");
+                    break;
+                }
+            }
+            append("RESULTADO: ADB respondió, pero no se confirmó una sesión autenticada.");
+            append("Revisa si Android mostró un diálogo de autorización y vuelve a ejecutar la prueba.");
+        } catch (java.net.SocketTimeoutException e) {
+            append("Timeout esperando respuesta ADB: " + e.getMessage());
+        } catch (Exception e) {
+            append("ERROR ADB: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+        } finally {
+            append("Fin de prueba. No se ejecutaron comandos shell.");
+            persistReport();
+        }
+    }
+
+    private void reportCnxn(Packet p) {
+        append("¡CNXN RECIBIDO! El daemon aceptó la identidad RSA de Pavo.");
+        append("Versión ADB=" + p.arg0 + " maxData=" + p.arg1);
+        append("Banner=" + new String(p.payload, StandardCharsets.UTF_8));
+        append("RESULTADO: AUTENTICACIÓN ADB COMPLETADA.");
+        append("Esta prueba no abrió un canal shell ni ejecutó comandos.");
+    }
+
+    private void describePacket(Packet p) {
+        if (p.command == ADB_AUTH) {
+            append("ADB AUTH recibido: arg0=" + p.arg0 + " arg1=" + p.arg1 + " payload=" + p.payload.length);
+        } else if (p.command == ADB_CNXN) {
+            reportCnxn(p);
+        } else if (p.command == ADB_STLS) {
+            append("ADB STLS: el daemon solicita TLS.");
+        } else {
+            append(String.format(Locale.US, "Paquete desconocido: 0x%08x", p.command));
+        }
+    }
+
+    private KeyPair loadOrCreateKeyPair() throws Exception {
+        File dir = getFilesDir();
+        File privateFile = new File(dir, "local_adb_rsa.pk8");
+        File publicFile = new File(dir, "local_adb_rsa.pub");
+        KeyFactory factory = KeyFactory.getInstance("RSA");
+        if (privateFile.isFile() && publicFile.isFile()) {
+            byte[] priv = readAll(privateFile);
+            byte[] pub = readAll(publicFile);
+            return new KeyPair(factory.generatePublic(new X509EncodedKeySpec(pub)),
+                    factory.generatePrivate(new PKCS8EncodedKeySpec(priv)));
+        }
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+        generator.initialize(2048);
+        KeyPair pair = generator.generateKeyPair();
+        writePrivate(privateFile, pair.getPrivate().getEncoded());
+        writePrivate(publicFile, pair.getPublic().getEncoded());
+        return pair;
+    }
+
+    private byte[] signToken(KeyPair pair, byte[] token) throws Exception {
+        Signature signer = Signature.getInstance("SHA1withRSA");
+        signer.initSign(pair.getPrivate());
+        signer.update(token);
+        return signer.sign();
+    }
+
+    // Android adbd public-key wire format: RSAPublicKey (64 little-endian words), base64 + comment.
+    private byte[] encodeAdbPublicKey(RSAPublicKey key) throws Exception {
+        final int words = 64;
+        final int bytes = words * 4;
+        BigInteger modulus = key.getModulus();
+        BigInteger two32 = BigInteger.ONE.shiftLeft(32);
+        BigInteger n0 = modulus.and(two32.subtract(BigInteger.ONE));
+        BigInteger n0inv = n0.modInverse(two32).negate().mod(two32);
+        BigInteger rr = BigInteger.ONE.shiftLeft(words * 64).mod(modulus);
+        ByteBuffer b = ByteBuffer.allocate(4 + bytes + 4 + bytes + 4).order(ByteOrder.LITTLE_ENDIAN);
+        b.putInt(words);
+        putLittleEndianBigInteger(b, modulus, bytes);
+        b.putInt(n0inv.intValue());
+        putLittleEndianBigInteger(b, rr, bytes);
+        b.putInt(key.getPublicExponent().intValue());
+        String encoded = Base64.encodeToString(b.array(), Base64.NO_WRAP) + " pavo-local-test@android\\0";
+        return encoded.getBytes(StandardCharsets.UTF_8);
+    }
+
+    private void putLittleEndianBigInteger(ByteBuffer b, BigInteger value, int length) {
+        byte[] big = value.toByteArray();
+        int start = big.length > 1 && big[0] == 0 ? 1 : 0;
+        for (int i = 0; i < length; i++) {
+            int src = big.length - 1 - i;
+            b.put(i < big.length - start ? big[src] : (byte) 0);
+        }
+    }
+
+    private void sendPacket(OutputStream out, int command, int arg0, int arg1, byte[] payload) throws Exception {
         int checksum = 0;
-        for (byte b : payload) checksum += (b & 0xff);
-        ByteBuffer packet = ByteBuffer.allocate(24 + payload.length).order(ByteOrder.LITTLE_ENDIAN);
-        packet.putInt(ADB_CNXN);
-        packet.putInt(0x01000000);
-        packet.putInt(4096);
-        packet.putInt(payload.length);
-        packet.putInt(checksum);
-        packet.putInt(ADB_CNXN ^ 0xffffffff);
-        packet.put(payload);
-        return packet.array();
+        for (byte value : payload) checksum += value & 0xff;
+        ByteBuffer h = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN);
+        h.putInt(command).putInt(arg0).putInt(arg1).putInt(payload.length)
+                .putInt(checksum).putInt(command ^ 0xffffffff);
+        out.write(h.array());
+        if (payload.length > 0) out.write(payload);
+        out.flush();
+    }
+
+    private Packet readPacket(DataInputStream in) throws Exception {
+        byte[] header = new byte[24];
+        in.readFully(header);
+        ByteBuffer h = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN);
+        int command = h.getInt();
+        int arg0 = h.getInt();
+        int arg1 = h.getInt();
+        int length = h.getInt();
+        int checksum = h.getInt();
+        int magic = h.getInt();
+        if (length < 0 || length > 1024 * 1024 || magic != (command ^ 0xffffffff))
+            throw new java.io.IOException("Cabecera ADB inválida.");
+        byte[] payload = new byte[length];
+        if (length > 0) in.readFully(payload);
+        int actual = 0;
+        for (byte value : payload) actual += value & 0xff;
+        if (actual != checksum) throw new java.io.IOException("Checksum ADB incorrecto.");
+        return new Packet(command, arg0, arg1, payload);
+    }
+
+    private static final class Packet {
+        final int command, arg0, arg1;
+        final byte[] payload;
+        Packet(int c, int a0, int a1, byte[] p) { command=c; arg0=a0; arg1=a1; payload=p; }
+    }
+
+    private byte[] readAll(File file) throws Exception {
+        try (FileInputStream in = new FileInputStream(file); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+            return out.toByteArray();
+        }
+    }
+
+    private void writePrivate(File file, byte[] data) throws Exception {
+        try (FileOutputStream out = new FileOutputStream(file)) { out.write(data); out.flush(); }
+    }
+
+    private synchronized void ensureLogFile() {
+        if (logFile != null) return;
+        try {
+            File downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+            if (!downloads.exists() && !downloads.mkdirs()) {
+                appendMemoryOnly("No se pudo crear Descargas: " + downloads.getAbsolutePath());
+                return;
+            }
+            String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
+            logFile = new File(downloads, "Pavo-Local-ADB-" + stamp + ".txt");
+            try (FileOutputStream out = new FileOutputStream(logFile, true)) {
+                out.write(("Pavo Local ADB Auth Test 2.0\\n").getBytes(StandardCharsets.UTF_8));
+            }
+        } catch (Exception e) {
+            appendMemoryOnly("No se pudo preparar log en Descargas: " + e.getMessage());
+        }
+    }
+
+    private void persistReport() {
+        if (!hasLogPermission()) return;
+        if (logFile == null) ensureLogFile();
+        if (logFile == null) return;
+        try (FileOutputStream out = new FileOutputStream(logFile, false)) {
+            synchronized (report) { out.write(report.toString().getBytes(StandardCharsets.UTF_8)); }
+        } catch (Exception e) {
+            appendMemoryOnly("Error guardando log: " + e.getMessage());
+        }
     }
 
     private void append(String line) {
-        synchronized (report) { report.append(line).append('\n'); }
-        runOnUiThread(() -> {
-            output.setText(report.toString());
-        });
+        appendMemoryOnly(line);
+        persistReport();
+    }
+
+    private void appendMemoryOnly(String line) {
+        synchronized (report) { report.append(line).append('\\n'); }
+        if (output != null) runOnUiThread(() -> output.setText(report.toString()));
     }
 
     private int dp(int value) {
