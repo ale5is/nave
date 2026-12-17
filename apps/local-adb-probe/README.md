@@ -36,3 +36,6 @@ gradle --no-daemon assembleDebug
 ```
 
 APK: `app/build/outputs/apk/debug/app-debug.apk`
+
+
+Version 3.0 is built by the isolated `local-adb-loopback-probe.yml` workflow; it does not change or build the production app.
