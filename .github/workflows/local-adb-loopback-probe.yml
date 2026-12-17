@@ -6,6 +6,7 @@ on:
     branches:
       - test/local-adb-loopback-probe
       - fix/local-adb-report-persistence
+      - fix/local-adb-download-export
     paths:
       - 'apps/local-adb-probe/**'
       - '.github/workflows/local-adb-loopback-probe.yml'

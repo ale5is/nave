@@ -1,4 +1,4 @@
-# Pavo Local ADB Integral Diagnostic 5.1
+# Pavo Local ADB Integral Diagnostic 5.2
 
 Standalone Android 5.0+ diagnostic for the TV's own ADB daemon.
 
@@ -8,7 +8,7 @@ Press **Ejecutar diagnóstico integral (una conexión)** once. The app opens exa
 
 It gathers device/build/security properties, shell UID and groups, command availability, current display size/density, and rotation settings. It then temporarily changes the logical display size and density by a minimal amount, queries the applied values, restores the original override (or resets to the physical default if no override existed), and verifies the restored state. If a test fails, it attempts restoration again while the same ADB transport remains open. The shell test script also installs an EXIT trap to restore the original value if the script exits unexpectedly.
 
-Every run is saved automatically in the app's private storage. The latest report is restored into the screen whenever the app is reopened, even after closing the app or rebooting the TV. Each run also receives its own timestamped archive under the app-private `files/adb-reports/` directory; the 20 most recent runs are retained. Reports are written and synced after each result line, including failures and restoration checks. No external-storage permission is required. The report can still be copied to the clipboard. The RSA-2048 identity remains in app-private storage.
+Every run is saved automatically in the app's private storage and exported to the public `Downloads/Pavo-ADB/` folder. The text file is updated during execution and finalized when the diagnostic ends, so partial results remain available if the process is interrupted. The final report includes the export status and exact path. The latest report is restored into the screen whenever the app is reopened, even after closing the app or rebooting the TV. Each run also receives its own timestamped archive under the app-private `files/adb-reports/` directory; the 20 most recent runs are retained. Android 5.1 uses the legacy external-storage permission model; no runtime permission dialog is required on that version. The report can still be copied to the clipboard. The RSA-2048 identity remains in app-private storage.
 
 ## Safety and limits
 

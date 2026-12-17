@@ -6,6 +6,8 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.media.MediaScannerConnection;
 import android.text.InputType;
 import android.util.Base64;
 import android.view.View;
@@ -62,6 +64,7 @@ public final class MainActivity extends Activity {
     private Button shellTestButton;
     private File latestReportFile;
     private File currentRunReportFile;
+    private File downloadsReportFile;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -202,12 +205,12 @@ public final class MainActivity extends Activity {
 
     private void runFullDiagnostic(int port) {
         beginNewReport();
-        append("PAVO LOCAL ADB DIAGNOSTIC INTEGRAL 5.1");
+        append("PAVO LOCAL ADB DIAGNOSTIC INTEGRAL 5.2");
         append("Fecha: " + new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(new Date()));
         append("Android: " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")");
         append("Destino: 127.0.0.1:" + port + " (este mismo TV)");
         append("La prueba usa una identidad RSA propia guardada en el almacenamiento privado de esta app.");
-        append("Los resultados se guardan automáticamente durante la ejecución y se recuperan al reabrir la app.");
+        append("Los resultados se guardan durante la ejecución en la app y en Descargas/Pavo-ADB.");
         append("==================================================");
         append("DIAGNÓSTICO INTEGRAL ADB LOCAL");
         append("Identidad RSA persistente de esta app.");
@@ -243,7 +246,7 @@ public final class MainActivity extends Activity {
             append("Se intentó restaurar el tamaño y la densidad originales si alguna prueba de pantalla había comenzado.");
         } finally {
             append("Fin del diagnóstico integral. Revisa el resultado de restauración de pantalla antes de cerrar.");
-            persistReport();
+            finishReportExport();
         }
     }
 
@@ -568,6 +571,7 @@ public final class MainActivity extends Activity {
         latestReportFile = new File(getFilesDir(), "last-adb-report.txt");
         String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
         currentRunReportFile = new File(directory, "Pavo-Local-ADB-" + stamp + ".txt");
+        downloadsReportFile = null;
         pruneOldReports(directory);
         persistReport();
     }
@@ -610,6 +614,52 @@ public final class MainActivity extends Activity {
             if (currentRunReportFile != null) writeReportSnapshot(currentRunReportFile, snapshot);
         } catch (Exception e) {
             appendMemoryOnly("ERROR guardando el informe en almacenamiento privado: " + e.getMessage());
+        }
+        // Keep a public copy current as well, so an interrupted run still leaves its partial log in Downloads.
+        try {
+            exportReportToDownloads(snapshot);
+        } catch (Exception ignored) {
+            // The finalization step records a visible export error without discarding the private report.
+        }
+    }
+
+    /** Export the report to the public Downloads folder (Android 5.1 compatible). */
+    private File exportReportToDownloads(String snapshot) throws Exception {
+        String state = Environment.getExternalStorageState();
+        if (!Environment.MEDIA_MOUNTED.equals(state)) {
+            throw new java.io.IOException("el almacenamiento externo no está montado (" + state + ")");
+        }
+        File downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+        File directory = new File(downloads, "Pavo-ADB");
+        if (!directory.exists() && !directory.mkdirs()) {
+            throw new java.io.IOException("no se pudo crear " + directory.getAbsolutePath());
+        }
+        if (downloadsReportFile == null) {
+            String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(new Date());
+            downloadsReportFile = new File(directory, "Pavo-Local-ADB-" + stamp + ".txt");
+        }
+        writeReportSnapshot(downloadsReportFile, snapshot);
+        return downloadsReportFile;
+    }
+
+    private void finishReportExport() {
+        String snapshot;
+        synchronized (report) { snapshot = report.toString(); }
+        try {
+            File exported = exportReportToDownloads(snapshot);
+            appendMemoryOnly("EXPORTACIÓN A DESCARGAS: CORRECTA");
+            appendMemoryOnly("Ubicación: " + exported.getAbsolutePath());
+            // Include the successful export path in both the private copy and the Downloads copy.
+            synchronized (report) { snapshot = report.toString(); }
+            persistReport();
+            File finalExport = exportReportToDownloads(snapshot);
+            MediaScannerConnection.scanFile(this, new String[] { finalExport.getAbsolutePath() },
+                    new String[] { "text/plain" }, null);
+        } catch (Exception e) {
+            appendMemoryOnly("EXPORTACIÓN A DESCARGAS: ERROR - " + e.getClass().getSimpleName()
+                    + ": " + e.getMessage());
+            appendMemoryOnly("El informe permanece guardado en el almacenamiento privado de Pavo.");
+            persistReport();
         }
     }
 
