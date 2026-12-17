@@ -51,25 +51,20 @@ jobs:
       - name: Configure persistent APK signing
         env:
           PAVO_SIGNING_KEYSTORE_BASE64: ${{ secrets.PAVO_SIGNING_KEYSTORE_BASE64 }}
-          PAVO_SIGNING_STORE_PASSWORD: ${{ secrets.PAVO_SIGNING_STORE_PASSWORD }}
-          PAVO_SIGNING_KEY_ALIAS: ${{ secrets.PAVO_SIGNING_KEY_ALIAS }}
-          PAVO_SIGNING_KEY_PASSWORD: ${{ secrets.PAVO_SIGNING_KEY_PASSWORD }}
         run: |
-          for value in "$PAVO_SIGNING_KEYSTORE_BASE64" "$PAVO_SIGNING_STORE_PASSWORD" "$PAVO_SIGNING_KEY_ALIAS" "$PAVO_SIGNING_KEY_PASSWORD"; do
-            if [ -z "$value" ]; then
-              echo "Missing persistent signing secret. Configure PAVO_SIGNING_KEYSTORE_BASE64, PAVO_SIGNING_STORE_PASSWORD, PAVO_SIGNING_KEY_ALIAS and PAVO_SIGNING_KEY_PASSWORD before building an updateable APK."
-              exit 1
-            fi
-          done
+          if [ -z "$PAVO_SIGNING_KEYSTORE_BASE64" ]; then
+            echo "Missing PAVO_SIGNING_KEYSTORE_BASE64. Add the existing PavoHorizon keystore as a repository Actions secret."
+            exit 1
+          fi
           printf '%s' "$PAVO_SIGNING_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/pavo-game-booster.jks"
           test -s "$RUNNER_TEMP/pavo-game-booster.jks"
           keytool -list -keystore "$RUNNER_TEMP/pavo-game-booster.jks" \
-            -storepass "$PAVO_SIGNING_STORE_PASSWORD" \
-            -alias "$PAVO_SIGNING_KEY_ALIAS" >/dev/null
+            -storepass android \
+            -alias androiddebugkey >/dev/null
           echo "PAVO_KEYSTORE_PATH=$RUNNER_TEMP/pavo-game-booster.jks" >> "$GITHUB_ENV"
-          echo "PAVO_KEYSTORE_PASSWORD=$PAVO_SIGNING_STORE_PASSWORD" >> "$GITHUB_ENV"
-          echo "PAVO_KEY_ALIAS=$PAVO_SIGNING_KEY_ALIAS" >> "$GITHUB_ENV"
-          echo "PAVO_KEY_PASSWORD=$PAVO_SIGNING_KEY_PASSWORD" >> "$GITHUB_ENV"
+          echo "PAVO_KEYSTORE_PASSWORD=android" >> "$GITHUB_ENV"
+          echo "PAVO_KEY_ALIAS=androiddebugkey" >> "$GITHUB_ENV"
+          echo "PAVO_KEY_PASSWORD=android" >> "$GITHUB_ENV"
 
       - name: Compile debug APK
         working-directory: apps/pavo-game-booster
