@@ -1,6 +1,6 @@
 # Pavo Game Booster
 
-Versión de desarrollo: **0.5.2**.
+Versión de desarrollo: **0.5.3**.
 
 Android nativo Java, API mínima 21, target API 35. Combina monitorización, gestión de aplicaciones, perfiles gráficos, diagnóstico/capa GLES experimental y vigilancia térmica.
 

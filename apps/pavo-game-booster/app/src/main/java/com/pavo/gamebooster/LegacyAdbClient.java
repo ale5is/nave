@@ -112,9 +112,10 @@ public final class LegacyAdbClient {
             for (int port : PORTS) {
                 Socket candidate = new Socket();
                 try {
-                    candidate.connect(new InetSocketAddress("127.0.0.1", port), 900);
+                    candidate.connect(new InetSocketAddress("127.0.0.1", port), 2500);
                     candidate.setTcpNoDelay(true);
-                    candidate.setSoTimeout(3000);
+                    // Match the tested Philips diagnostic's handshake timeout.
+                    candidate.setSoTimeout(10000);
                     DataInputStream candidateInput = new DataInputStream(candidate.getInputStream());
                     OutputStream candidateOutput = candidate.getOutputStream();
                     sendPacket(candidateOutput, A_CNXN, 0x01000000, 4096,
@@ -148,12 +149,16 @@ public final class LegacyAdbClient {
                     input = candidateInput;
                     output = candidateOutput;
                     nextLocalId = 1;
-                    String uid = shellLocked("id -u", 5000);
-                    if (!"2000".equals(uid == null ? "" : uid.trim())) {
+                    // Match the exact identity query already exercised by the
+                    // Philips diagnostic APK. Older Android toolbox builds do
+                    // not all expose the same `id -u` options as newer toybox.
+                    String identityText = shellLocked("id", 10000);
+                    if (identityText == null || !Pattern.compile("(?:^|\\s)uid=2000(?:\\(|\\s|$)")
+                            .matcher(identityText).find()) {
                         closeLocked();
                         throw new SecurityException("ADB no devolvió UID shell 2000; Pavo rechazó la sesión.");
                     }
-                    candidate.setSoTimeout(5000);
+                    candidate.setSoTimeout(10000);
                     lastError = null;
                     Log.i(TAG, "Authenticated local ADB loopback session on port " + port + " as shell UID 2000");
                     return null;
@@ -195,11 +200,11 @@ public final class LegacyAdbClient {
     private static String shellLocked(String command, long timeoutMs) throws Exception {
         if (socket == null || socket.isClosed()) throw new java.io.IOException("ADB local no está conectado.");
         int localId = nextLocalId++;
-        // Legacy ADB shell has no shell-v2 EXIT packet. Add a bounded status
-        // marker so callers can distinguish an empty successful command from
-        // an `am`/`wm` command rejected by the device.
-        String wrappedCommand = command + "; printf '\\n__PAVO_EXIT__%s\\n' \"$?\"";
-        byte[] service = ("shell:" + wrappedCommand + "\0").getBytes(StandardCharsets.UTF_8);
+        // Keep the exact legacy `shell:` service and raw-output behavior used
+        // by the already-tested Philips diagnostic. Do not add a shell-v2
+        // exit marker: Android 5's old adbd/toolbox path is the compatibility
+        // target and the diagnostic did not need that extension.
+        byte[] service = ("shell:" + command + "\0").getBytes(StandardCharsets.UTF_8);
         sendPacket(output, A_OPEN, localId, 0, service);
         int remoteId = -1;
         boolean opened = false;
@@ -223,14 +228,8 @@ public final class LegacyAdbClient {
                 if (packet.arg1 == localId) {
                     sendPacket(output, A_CLSE, localId, remoteId, new byte[0]);
                     if (!opened) throw new java.io.IOException("adbd rechazó el canal shell.");
-                    socket.setSoTimeout(5000);
-                    String response = new String(result.toByteArray(), StandardCharsets.UTF_8);
-                    String marker = "__PAVO_EXIT__";
-                    int markerAt = response.lastIndexOf(marker);
-                    if (markerAt < 0) throw new java.io.IOException("La shell ADB no devolvió el estado del comando.");
-                    String exitCode = response.substring(markerAt + marker.length()).trim();
-                    if (!"0".equals(exitCode)) return null;
-                    return response.substring(0, markerAt).trim();
+                    socket.setSoTimeout(10000);
+                    return new String(result.toByteArray(), StandardCharsets.UTF_8).trim();
                 }
             } else if (packet.command != A_CNXN) {
                 throw new java.io.IOException("Paquete ADB inesperado durante shell: 0x"
@@ -242,7 +241,7 @@ public final class LegacyAdbClient {
 
     private static boolean isAllowed(String command) {
         if (command == null || command.length() > 512) return false;
-        if ("id -u".equals(command) || "wm size; wm density".equals(command)) return true;
+        if ("id".equals(command) || "wm size; wm density".equals(command)) return true;
         for (String allowed : FPS_COMMANDS) if (allowed.equals(command)) return true;
         if (APP_COMMAND.matcher(command).matches() || LATENCY.matcher(command).matches()) return true;
         String[] parts = command.split("&&", -1);
