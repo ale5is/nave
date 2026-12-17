@@ -102,7 +102,7 @@ public class DisplayTuningActivity extends Activity {
         root.addView(backButton);
 
         TextView note = text(13);
-        note.setText("\nPuedes aplicar sin Root con el ADB integrado de Pavo en Android 11+, con Shizuku en Android 7–10, o con el modo Root global. Después de cada cambio tienes 20 segundos para confirmarlo; si no lo haces, Pavo intentará restaurar automáticamente los valores anteriores. La conexión ADB/Shizuku permanece activa mientras Pavo esté abierto. Solo se desconecta automáticamente al salir de la aplicación si el monitor flotante de rendimiento está apagado.");
+        note.setText("\nPuedes aplicar sin Root con el ADB integrado de Pavo en Android 11+, con Shizuku en Android 7–10, o con el modo Root global. Después de cada cambio tienes 20 segundos para confirmarlo; si no lo haces, Pavo intentará restaurar automáticamente los valores anteriores. No reinicies ni fuerces el cierre de Pavo durante esos 20 segundos: si Android mata el proceso o el teléfono se reinicia antes de la reversión, no se puede garantizar que el ajuste temporal se restaure. Un cambio confirmado puede persistir tras reiniciar. La conexión ADB/Shizuku permanece activa mientras Pavo esté abierto y solo se desconecta automáticamente al salir de la aplicación si el monitor flotante está apagado.");
         note.setTextColor(0xFFFFD18A);
         note.setPadding(0,14,0,0);
         root.addView(note);
