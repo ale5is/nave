@@ -47,6 +47,10 @@ public final class MainActivity extends Activity {
     private static final int ADB_CNXN = 0x4e584e43;
     private static final int ADB_AUTH = 0x48545541;
     private static final int ADB_STLS = 0x534c5453;
+    private static final int ADB_OPEN = 0x4e45504f;
+    private static final int ADB_OKAY = 0x59414b4f;
+    private static final int ADB_WRTE = 0x45545257;
+    private static final int ADB_CLSE = 0x45534c43;
     private static final int AUTH_TOKEN = 1;
     private static final int AUTH_SIGNATURE = 2;
     private static final int AUTH_PUBLIC_KEY = 3;
@@ -59,6 +63,7 @@ public final class MainActivity extends Activity {
     private EditText portInput;
     private Button authButton;
     private Button scanButton;
+    private Button shellTestButton;
     private File logFile;
 
     @Override protected void onCreate(Bundle state) {
@@ -111,6 +116,10 @@ public final class MainActivity extends Activity {
         authButton.setText("Autenticar ADB local");
         root.addView(authButton, new LinearLayout.LayoutParams(-1, dp(56)));
 
+        shellTestButton = new Button(this);
+        shellTestButton.setText("Consultar modelo por ADB");
+        root.addView(shellTestButton, new LinearLayout.LayoutParams(-1, dp(56)));
+
         scanButton = new Button(this);
         scanButton.setText("Buscar puertos locales");
         root.addView(scanButton, new LinearLayout.LayoutParams(-1, dp(50)));
@@ -143,6 +152,13 @@ public final class MainActivity extends Activity {
                     return;
                 }
                 runAsync(() -> authenticate(port));
+            }
+        });
+        shellTestButton.setOnClickListener(v -> {
+            int port = selectedPort();
+            if (port > 0) {
+                if (!hasLogPermission()) { requestLogPermission(); return; }
+                runAsync(() -> testReadOnlyShell(port));
             }
         });
         scanButton.setOnClickListener(v -> runAsync(() -> {
@@ -203,6 +219,7 @@ public final class MainActivity extends Activity {
         runOnUiThread(() -> {
             authButton.setEnabled(!busy);
             scanButton.setEnabled(!busy);
+            shellTestButton.setEnabled(!busy);
         });
     }
 
@@ -303,6 +320,99 @@ public final class MainActivity extends Activity {
             append("ERROR ADB: " + e.getClass().getSimpleName() + ": " + e.getMessage());
         } finally {
             append("Fin de prueba. No se ejecutaron comandos shell.");
+            persistReport();
+        }
+    }
+
+
+    // Separate, explicitly read-only second-stage test. It executes exactly one fixed getprop.
+    private void testReadOnlyShell(int port) {
+        append("");
+        append("=== PRUEBA ADB SHELL DE SOLO LECTURA ===");
+        append("Único comando permitido: getprop ro.product.model");
+        if (!hasLogPermission()) { append("Falta permiso para guardar el informe."); return; }
+        ensureLogFile();
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress("127.0.0.1", port), 1500);
+            socket.setSoTimeout(5000);
+            DataInputStream in = new DataInputStream(socket.getInputStream());
+            OutputStream out = socket.getOutputStream();
+            append("Conectado a 127.0.0.1:" + port);
+            sendPacket(out, ADB_CNXN, 0x01000000, 4096, "host::\\0".getBytes(StandardCharsets.UTF_8));
+            Packet p = readPacket(in);
+            if (p.command != ADB_AUTH || p.arg0 != AUTH_TOKEN || p.payload.length != 20) {
+                describePacket(p);
+                append("No se recibió AUTH_TOKEN esperado; no se abrió shell.");
+                return;
+            }
+            KeyPair pair = loadOrCreateKeyPair();
+            sendPacket(out, ADB_AUTH, AUTH_SIGNATURE, 0, signToken(pair, p.payload));
+            append("AUTH_SIGNATURE enviado.");
+            p = readPacket(in);
+            if (p.command == ADB_AUTH && p.arg0 == AUTH_TOKEN) {
+                sendPacket(out, ADB_AUTH, AUTH_PUBLIC_KEY, 0, encodeAdbPublicKey((RSAPublicKey) pair.getPublic()));
+                append("AUTH_PUBLIC_KEY enviado; esperando autorización local.");
+                socket.setSoTimeout(30000);
+                long deadline = System.currentTimeMillis() + 30000;
+                boolean connected = false;
+                while (System.currentTimeMillis() < deadline) {
+                    p = readPacket(in);
+                    if (p.command == ADB_CNXN) { connected = true; break; }
+                    if (p.command == ADB_AUTH && p.arg0 == AUTH_TOKEN && p.payload.length == 20) {
+                        sendPacket(out, ADB_AUTH, AUTH_SIGNATURE, 0, signToken(pair, p.payload));
+                    }
+                }
+                if (!connected) { append("No se autenticó ADB; no se abrió shell."); return; }
+            } else if (p.command != ADB_CNXN) {
+                describePacket(p);
+                append("Autenticación no confirmada; no se abrió shell.");
+                return;
+            }
+            append("CNXN confirmado; abriendo canal shell de solo lectura.");
+            socket.setSoTimeout(8000);
+            final int localId = 1;
+            byte[] service = "shell:getprop ro.product.model\\0".getBytes(StandardCharsets.UTF_8);
+            sendPacket(out, ADB_OPEN, localId, 0, service);
+            int remoteId = -1;
+            ByteArrayOutputStream result = new ByteArrayOutputStream();
+            long deadline = System.currentTimeMillis() + 8000;
+            boolean closed = false;
+            while (System.currentTimeMillis() < deadline && !closed) {
+                p = readPacket(in);
+                if (p.command == ADB_OKAY) {
+                    if (remoteId == -1 && p.arg1 == localId) {
+                        remoteId = p.arg0;
+                        append("Canal shell abierto.");
+                    }
+                } else if (p.command == ADB_WRTE) {
+                    if (remoteId == -1) remoteId = p.arg0;
+                    if (p.arg1 != localId || p.arg0 != remoteId) throw new java.io.IOException("IDs ADB de canal inesperados.");
+                    if (result.size() + p.payload.length > 4096) throw new java.io.IOException("Respuesta excede el límite de 4 KiB.");
+                    result.write(p.payload);
+                    sendPacket(out, ADB_OKAY, localId, remoteId, new byte[0]);
+                } else if (p.command == ADB_CLSE) {
+                    if (remoteId == -1) remoteId = p.arg0;
+                    if (p.arg1 == localId) {
+                        sendPacket(out, ADB_CLSE, localId, remoteId, new byte[0]);
+                        closed = true;
+                    }
+                } else if (p.command == ADB_CNXN) {
+                    append("CNXN adicional recibido.");
+                } else {
+                    describePacket(p);
+                }
+            }
+            String model = new String(result.toByteArray(), StandardCharsets.UTF_8).trim();
+            append("Respuesta getprop: " + (model.isEmpty() ? "<vacía>" : model));
+            if ("QM152E".equals(model)) append("RESULTADO: SHELL ADB CONFIRMADO; modelo QM152E verificado.");
+            else append("RESULTADO: canal shell respondió, pero el modelo no coincide o la respuesta está vacía.");
+            append("Canal cerrado. No se ejecutaron operaciones de escritura.");
+        } catch (java.net.SocketTimeoutException e) {
+            append("Timeout en la prueba shell: " + e.getMessage());
+        } catch (Exception e) {
+            append("ERROR en prueba shell: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+        } finally {
+            append("Fin de prueba de solo lectura.");
             persistReport();
         }
     }
