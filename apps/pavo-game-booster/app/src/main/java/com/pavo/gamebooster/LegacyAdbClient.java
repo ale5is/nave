@@ -223,8 +223,10 @@ public final class LegacyAdbClient {
         int remoteId = -1;
         boolean opened = false;
         ByteArrayOutputStream result = new ByteArrayOutputStream();
-        socket.setSoTimeout((int) Math.max(1000, Math.min(timeoutMs, 20000)));
-        long deadline = System.currentTimeMillis() + Math.max(1000, Math.min(timeoutMs, 20000));
+        long timeoutLimit = "pm trim-caches 999G".equals(command) ? 120000 : 20000;
+        long effectiveTimeout = Math.max(1000, Math.min(timeoutMs, timeoutLimit));
+        socket.setSoTimeout((int) effectiveTimeout);
+        long deadline = System.currentTimeMillis() + effectiveTimeout;
         while (System.currentTimeMillis() < deadline) {
             Packet packet = readPacket(input);
             if (packet.command == A_OKAY) {

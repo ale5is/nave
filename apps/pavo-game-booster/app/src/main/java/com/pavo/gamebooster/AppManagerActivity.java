@@ -374,8 +374,21 @@ public class AppManagerActivity extends LocalizedActivity {
     }
 
     private String runMaintenanceCommand(String command) {
-        if (RootShell.isRootMode()) return RootShell.run(command, 10000);
-        return ShizukuCommandClient.execute(command, 10000);
+        long timeoutMs = "pm trim-caches 999G".equals(command) ? 60000 : 10000;
+        if (RootShell.isRootMode()) return RootShell.run(command, timeoutMs);
+
+        // Android 5–10's built-in local ADB is the primary no-Root transport.
+        // Android 11+ uses the integrated Wireless ADB bridge; Shizuku remains
+        // the compatibility fallback when neither direct transport is ready.
+        if (LegacyAdbClient.isConnected()) {
+            String result = LegacyAdbClient.execute(command, timeoutMs);
+            if (result != null) return result;
+        }
+        if (AdbCompat.isConnected()) {
+            String result = AdbCompat.execute(command, timeoutMs);
+            if (result != null) return result;
+        }
+        return ShizukuCommandClient.execute(command, timeoutMs);
     }
 
     private void confirmGlobalCacheCleanup() {
@@ -392,9 +405,13 @@ public class AppManagerActivity extends LocalizedActivity {
         showCleanupScreen(1);
         if (cleanupProgress != null) cleanupProgress.setText(getString(R.string.global_cache_starting));
         new Thread(() -> {
-            if (!RootShell.isRootMode() && LegacyAdbClient.isSupported()
-                    && !LegacyAdbClient.isConnected()) LegacyAdbClient.connect(this);
-            boolean ready = RootShell.isRootMode() || ShizukuCommandClient.isConnected();
+            if (!RootShell.isRootMode() && LegacyAdbClient.isSupported()) {
+                // connect(Context) also probes an existing socket and replaces
+                // it when adbd restarted while Pavo was closed or backgrounded.
+                LegacyAdbClient.connect(this);
+            }
+            boolean ready = RootShell.isRootMode() || LegacyAdbClient.isConnected()
+                    || AdbCompat.isConnected() || ShizukuCommandClient.isConnected();
             if (!ready) {
                 runOnUiThread(() -> {
                     dismissCleanupScreen();

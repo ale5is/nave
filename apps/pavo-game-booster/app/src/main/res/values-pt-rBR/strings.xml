@@ -40,10 +40,10 @@
     <string name="stop_fps_monitor">PARAR MONITOR FPS</string>
     <string name="clear_global_cache">LIMPAR CACHE GLOBAL</string>
     <string name="clear_global_cache_title">Limpeza global de cache</string>
-    <string name="clear_global_cache_warning">O Android tentará liberar espaço removendo caches de aplicativos globalmente. Isso não apaga dados, contas ou jogos salvos, mas alguns aplicativos podem demorar mais para abrir enquanto recriam seus caches. O sistema decide quanto pode limpar; não há garantia de esvaziar todos os caches. É necessário Root ou uma sessão ADB autorizada.</string>
+    <string name="clear_global_cache_warning">O Android tentará liberar espaço removendo arquivos de cache que o sistema considere recuperáveis. Isso não apaga dados, contas ou jogos salvos. Não é uma limpeza forçada de cada aplicativo: arquivos protegidos ou não elegíveis podem permanecer, e os aplicativos podem recriar o cache ao abrir. É necessário Root ou uma sessão ADB autorizada.</string>
     <string name="clear_cache_action">LIMPAR CACHE</string>
     <string name="global_cache_starting">Solicitando ao Android a limpeza global dos caches…</string>
     <string name="global_cache_needs_adb">Conecte o ADB na tela principal do Pavo ou ative o modo Root para limpar o cache global.</string>
     <string name="global_cache_failed">O Android rejeitou a limpeza global ou o comando não está disponível. Nenhuma limpeza foi confirmada.</string>
-    <string name="global_cache_requested">O Android aceitou a solicitação de limpeza global. O sistema decide quanto liberar; os dados dos aplicativos não foram apagados.</string>
+    <string name="global_cache_requested">O Android concluiu a solicitação de limpeza dos caches recuperáveis. Arquivos que o sistema não pode remover ou que os aplicativos recriaram podem permanecer. Os dados dos aplicativos não foram apagados.</string>
 </resources>

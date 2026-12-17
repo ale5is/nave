@@ -41,10 +41,10 @@
     <string name="stop_fps_monitor">APAGAR MONITOR FPS</string>
     <string name="clear_global_cache">LIMPIAR CACHÉ GLOBAL</string>
     <string name="clear_global_cache_title">Limpieza global de caché</string>
-    <string name="clear_global_cache_warning">Android intentará liberar espacio eliminando cachés de aplicaciones de forma global. No borra datos, cuentas ni partidas guardadas, pero algunas aplicaciones pueden tardar más en abrirse mientras reconstruyen su caché. El sistema decide cuánto puede limpiar; no garantiza vaciar absolutamente todas las cachés. Requiere Root o una sesión ADB autorizada.</string>
+    <string name="clear_global_cache_warning">Android intentará liberar espacio eliminando archivos de caché de aplicaciones que el sistema considere reutilizables. No borra datos, cuentas ni partidas guardadas. No es un borrado forzado de cada aplicación: pueden quedar archivos de caché protegidos o no elegibles, y las apps pueden recrearlos al abrirse. Requiere Root o una sesión ADB autorizada.</string>
     <string name="clear_cache_action">LIMPIAR CACHÉ</string>
     <string name="global_cache_starting">Solicitando a Android la limpieza global de cachés…</string>
     <string name="global_cache_needs_adb">Conecta ADB desde el menú principal o activa el modo Root para limpiar la caché global.</string>
     <string name="global_cache_failed">Android rechazó la limpieza global o el comando no está disponible. No se confirmó ninguna limpieza.</string>
-    <string name="global_cache_requested">Android aceptó la solicitud de limpieza global de caché. El sistema decide cuánto libera; no se borraron datos de aplicaciones.</string>
+    <string name="global_cache_requested">Android terminó la solicitud de limpieza de caché recuperable. Pueden quedar archivos que el sistema no permita eliminar o que las apps hayan recreado. No se borraron datos de aplicaciones.</string>
 </resources>

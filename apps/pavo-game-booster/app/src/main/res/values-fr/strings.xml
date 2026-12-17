@@ -40,10 +40,10 @@
     <string name="stop_fps_monitor">ARRÊTER LE MONITEUR FPS</string>
     <string name="clear_global_cache">VIDER LE CACHE GLOBAL</string>
     <string name="clear_global_cache_title">Nettoyage global du cache</string>
-    <string name="clear_global_cache_warning">Android va tenter de libérer de l’espace en réduisant globalement les caches des applications. Les données, comptes et sauvegardes ne sont pas supprimés, mais certaines applications peuvent démarrer plus lentement pendant la reconstruction de leur cache. Le système décide de la quantité supprimée ; la suppression de tous les caches n’est pas garantie. Root ou une session ADB autorisée est nécessaire.</string>
+    <string name="clear_global_cache_warning">Android va tenter de libérer de l’espace en supprimant les fichiers de cache que le système considère récupérables. Les données, comptes et sauvegardes ne sont pas supprimés. Il ne s’agit pas d’un effacement forcé de chaque application : des fichiers protégés ou non éligibles peuvent rester, et les applications peuvent recréer leur cache à l’ouverture. Root ou une session ADB autorisée est nécessaire.</string>
     <string name="clear_cache_action">VIDER LE CACHE</string>
     <string name="global_cache_starting">Demande de nettoyage global des caches à Android…</string>
     <string name="global_cache_needs_adb">Connectez ADB depuis l’écran principal de Pavo ou activez le mode Root pour vider le cache global.</string>
     <string name="global_cache_failed">Android a refusé le nettoyage global ou la commande est indisponible. Aucun nettoyage n’a été confirmé.</string>
-    <string name="global_cache_requested">Android a accepté la demande de nettoyage global. Le système décide de la quantité libérée ; les données des applications n’ont pas été supprimées.</string>
+    <string name="global_cache_requested">Android a terminé la demande de nettoyage des caches récupérables. Les fichiers que le système ne peut pas supprimer, ou que les applications ont recréés, peuvent rester. Les données des applications n’ont pas été supprimées.</string>
 </resources>

@@ -73,10 +73,14 @@ public class MainActivity extends LocalizedActivity {
         languageButton.setCompoundDrawablesWithIntrinsicBounds(0, 0, 0, 0);
         languageButton.setBackgroundResource(android.R.drawable.btn_default);
         languageButton.setCompoundDrawablesWithIntrinsicBounds(getResources().getDrawable(R.drawable.ic_language_globe), null, null, null);
+        languageButton.setMinWidth(0);
+        languageButton.setMinHeight(0);
+        languageButton.setPadding(0, 0, 0, 0);
         languageButton.setContentDescription(getString(R.string.language_selector));
-        languageButton.setMinWidth(48);
         languageButton.setOnClickListener(v -> showLanguagePicker());
-        header.addView(languageButton, new LinearLayout.LayoutParams(-2, -2));
+        float density = getResources().getDisplayMetrics().density;
+        int languageButtonSize = Math.round(48 * density);
+        header.addView(languageButton, new LinearLayout.LayoutParams(languageButtonSize, languageButtonSize));
         layout.addView(header);
 
         TextView subtitle = new TextView(this);
@@ -336,6 +340,8 @@ public class MainActivity extends LocalizedActivity {
                 runOnUiThread(() -> {
                     connectionButton.setEnabled(true);
                     if (error == null) {
+                        getSharedPreferences("pavo_adb_pairing", MODE_PRIVATE).edit()
+                                .putBoolean("first_connection_setup_done", true).apply();
                         updateConnectionButton();
                         android.widget.Toast.makeText(this,
                                 "ADB local conectado y autenticado como UID shell 2000. Pavo no necesita Shizuku.",
