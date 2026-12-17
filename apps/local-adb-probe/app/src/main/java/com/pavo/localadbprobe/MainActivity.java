@@ -1,14 +1,11 @@
 package com.pavo.localadbprobe;
 
-import android.Manifest;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
-import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Environment;
 import android.text.InputType;
 import android.util.Base64;
 import android.view.View;
@@ -54,7 +51,6 @@ public final class MainActivity extends Activity {
     private static final int AUTH_TOKEN = 1;
     private static final int AUTH_SIGNATURE = 2;
     private static final int AUTH_PUBLIC_KEY = 3;
-    private static final int REQ_STORAGE = 41;
     private static final int[] CANDIDATE_PORTS = {5555, 5556, 5557, 5558};
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -64,18 +60,18 @@ public final class MainActivity extends Activity {
     private Button authButton;
     private Button scanButton;
     private Button shellTestButton;
-    private File logFile;
+    private File latestReportFile;
+    private File currentRunReportFile;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         buildUi();
-        append("PAVO LOCAL ADB DIAGNOSTIC INTEGRAL 5.0");
-        append("Android: " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")");
-        append("Destino: 127.0.0.1 (este mismo TV)");
-        append("La prueba usa una identidad RSA propia guardada en el almacenamiento privado de esta app.");
-        append("Ejecuta solo consultas shell de lectura; no modifica propiedades ni reinicia adbd.");
-        ensureLogFile();
-        persistReport();
+        loadSavedReport();
+        if (report.length() == 0) {
+            appendMemoryOnly("Todavía no hay informes guardados. Ejecuta el diagnóstico para generar el primero.");
+        } else {
+            appendMemoryOnly("----- INFORME ANTERIOR RECUPERADO DEL ALMACENAMIENTO LOCAL -----");
+        }
     }
 
     private void buildUi() {
@@ -147,7 +143,6 @@ public final class MainActivity extends Activity {
         authButton.setOnClickListener(v -> {
             int port = selectedPort();
             if (port > 0) {
-                if (!hasLogPermission()) { requestLogPermission(); return; }
                 runAsync(() -> runFullDiagnostic(port));
             }
         });
@@ -170,30 +165,6 @@ public final class MainActivity extends Activity {
         } catch (Exception ignored) { }
         append("Puerto inválido. Usa un valor entre 1 y 65535.");
         return -1;
-    }
-
-    private boolean hasLogPermission() {
-        return Build.VERSION.SDK_INT < 23 ||
-                checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
-    }
-
-    private void requestLogPermission() {
-        if (Build.VERSION.SDK_INT >= 23) {
-            requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQ_STORAGE);
-        }
-    }
-
-    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQ_STORAGE) {
-            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                ensureLogFile();
-                append("Permiso concedido. El informe se guardará en Descargas.");
-                append("Pulsa otra vez «Ejecutar diagnóstico integral» para iniciar la prueba.");
-            } else {
-                append("Permiso de almacenamiento denegado. La prueba RSA no se inicia porque solicitaste guardar el log en Descargas.");
-            }
-        }
     }
 
     private void runAsync(Runnable task) {
@@ -230,15 +201,17 @@ public final class MainActivity extends Activity {
     }
 
     private void runFullDiagnostic(int port) {
-        append("");
+        beginNewReport();
+        append("PAVO LOCAL ADB DIAGNOSTIC INTEGRAL 5.1");
+        append("Fecha: " + new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(new Date()));
+        append("Android: " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")");
+        append("Destino: 127.0.0.1:" + port + " (este mismo TV)");
+        append("La prueba usa una identidad RSA propia guardada en el almacenamiento privado de esta app.");
+        append("Los resultados se guardan automáticamente durante la ejecución y se recuperan al reabrir la app.");
         append("==================================================");
         append("DIAGNÓSTICO INTEGRAL ADB LOCAL");
-        append("Destino: 127.0.0.1:" + port);
         append("Identidad RSA persistente de esta app.");
         append("Todas las consultas son de solo lectura.");
-        append("==================================================");
-        if (!hasLogPermission()) { append("Falta permiso de almacenamiento."); return; }
-        ensureLogFile();
         String[] commands = new String[] {
             "getprop ro.product.model",
             "getprop ro.product.name",
@@ -585,32 +558,70 @@ public final class MainActivity extends Activity {
         try (FileOutputStream out = new FileOutputStream(file)) { out.write(data); out.flush(); }
     }
 
-    private synchronized void ensureLogFile() {
-        if (logFile != null) return;
-        try {
-            File downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-            if (!downloads.exists() && !downloads.mkdirs()) {
-                appendMemoryOnly("No se pudo crear Descargas: " + downloads.getAbsolutePath());
-                return;
+    private synchronized void beginNewReport() {
+        synchronized (report) { report.setLength(0); }
+        File directory = new File(getFilesDir(), "adb-reports");
+        if (!directory.exists() && !directory.mkdirs()) {
+            appendMemoryOnly("ERROR: no se pudo crear el almacenamiento privado de informes.");
+            return;
+        }
+        latestReportFile = new File(getFilesDir(), "last-adb-report.txt");
+        String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
+        currentRunReportFile = new File(directory, "Pavo-Local-ADB-" + stamp + ".txt");
+        pruneOldReports(directory);
+        persistReport();
+    }
+
+    private void loadSavedReport() {
+        latestReportFile = new File(getFilesDir(), "last-adb-report.txt");
+        if (!latestReportFile.isFile()) return;
+        try (FileInputStream in = new FileInputStream(latestReportFile);
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[4096];
+            int count;
+            while ((count = in.read(buffer)) != -1 && out.size() < 1024 * 1024) {
+                out.write(buffer, 0, Math.min(count, 1024 * 1024 - out.size()));
             }
-            String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
-            logFile = new File(downloads, "Pavo-Local-ADB-" + stamp + ".txt");
-            try (FileOutputStream out = new FileOutputStream(logFile, true)) {
-                out.write(("Pavo Local ADB Diagnostic 4.0\n").getBytes(StandardCharsets.UTF_8));
+            synchronized (report) {
+                report.append(new String(out.toByteArray(), StandardCharsets.UTF_8));
             }
+            output.setText(report.toString());
+            output.post(() -> output.scrollTo(0, output.getBottom()));
         } catch (Exception e) {
-            appendMemoryOnly("No se pudo preparar log en Descargas: " + e.getMessage());
+            appendMemoryOnly("No se pudo recuperar el último informe: " + e.getMessage());
+        }
+    }
+
+    private void pruneOldReports(File directory) {
+        File[] files = directory.listFiles((dir, name) -> name.startsWith("Pavo-Local-ADB-") && name.endsWith(".txt"));
+        if (files == null || files.length <= 20) return;
+        java.util.Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        for (int i = 20; i < files.length; i++) {
+            if (!files[i].equals(currentRunReportFile)) files[i].delete();
         }
     }
 
     private void persistReport() {
-        if (!hasLogPermission()) return;
-        if (logFile == null) ensureLogFile();
-        if (logFile == null) return;
-        try (FileOutputStream out = new FileOutputStream(logFile, false)) {
-            synchronized (report) { out.write(report.toString().getBytes(StandardCharsets.UTF_8)); }
+        File latest = latestReportFile != null ? latestReportFile : new File(getFilesDir(), "last-adb-report.txt");
+        String snapshot;
+        synchronized (report) { snapshot = report.toString(); }
+        try {
+            writeReportSnapshot(latest, snapshot);
+            if (currentRunReportFile != null) writeReportSnapshot(currentRunReportFile, snapshot);
         } catch (Exception e) {
-            appendMemoryOnly("Error guardando log: " + e.getMessage());
+            appendMemoryOnly("ERROR guardando el informe en almacenamiento privado: " + e.getMessage());
+        }
+    }
+
+    private void writeReportSnapshot(File destination, String snapshot) throws Exception {
+        File parent = destination.getParentFile();
+        if (parent != null && !parent.exists() && !parent.mkdirs()) {
+            throw new java.io.IOException("No se pudo crear " + parent.getAbsolutePath());
+        }
+        try (FileOutputStream out = new FileOutputStream(destination, false)) {
+            out.write(snapshot.getBytes(StandardCharsets.UTF_8));
+            out.flush();
+            out.getFD().sync();
         }
     }
 
