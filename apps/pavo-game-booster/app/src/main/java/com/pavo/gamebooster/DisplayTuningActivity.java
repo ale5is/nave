@@ -110,7 +110,6 @@ public class DisplayTuningActivity extends Activity {
         scroll.addView(root);
         setContentView(scroll);
         loadBaseline();
-        showCurrent();
     }
 
     private String runDisplayCommand(String command, long timeoutMs) {
@@ -152,68 +151,75 @@ public class DisplayTuningActivity extends Activity {
     }
 
     private void loadBaseline() {
-        DisplayMetrics dm = new DisplayMetrics();
-        Display display = ((WindowManager)getSystemService(WINDOW_SERVICE)).getDefaultDisplay();
-        display.getRealMetrics(dm);
+        // The initial wm query uses the embedded ADB socket on Android 11+.
+        // Never execute it from onCreate/the UI thread: Android rejects network
+        // I/O there, and the ADB bridge may mistake that exception for a dead
+        // transport and close the shared wireless session.
+        new Thread(() -> {
+            DisplayMetrics dm = new DisplayMetrics();
+            Display display = ((WindowManager)getSystemService(WINDOW_SERVICE)).getDefaultDisplay();
+            display.getRealMetrics(dm);
 
-        // Prefer the panel's physical display mode. getRealMetrics() can report
-        // the active wm size override, so it must not become the physical base.
-        int detectedWidth = 0;
-        int detectedHeight = 0;
-        if (android.os.Build.VERSION.SDK_INT >= 23) {
-            try {
-                // Use the largest supported physical mode, not just the active
-                // mode, because a wm size override may change the active mode.
-                long largestArea = 0;
-                for (Display.Mode mode : display.getSupportedModes()) {
-                    long area = (long) mode.getPhysicalWidth() * mode.getPhysicalHeight();
-                    if (area > largestArea) {
-                        largestArea = area;
-                        detectedWidth = mode.getPhysicalWidth();
-                        detectedHeight = mode.getPhysicalHeight();
+            // Prefer the panel's physical display mode. getRealMetrics() can report
+            // the active wm size override, so it must not become the physical base.
+            int detectedWidth = 0;
+            int detectedHeight = 0;
+            if (android.os.Build.VERSION.SDK_INT >= 23) {
+                try {
+                    long largestArea = 0;
+                    for (Display.Mode mode : display.getSupportedModes()) {
+                        long area = (long) mode.getPhysicalWidth() * mode.getPhysicalHeight();
+                        if (area > largestArea) {
+                            largestArea = area;
+                            detectedWidth = mode.getPhysicalWidth();
+                            detectedHeight = mode.getPhysicalHeight();
+                        }
                     }
-                }
-            } catch (Exception ignored) { }
-        }
-
-        // wm reports both Physical and Override values. Read only the physical
-        // entries; this also provides a fallback on devices without Display.Mode.
-        String wm = runDisplayCommand("wm size; wm density", 3000);
-        if (wm == null) wm = RootShell.runShell("wm size; wm density", 3000);
-        if (wm != null) {
-            Matcher size = Pattern.compile("Physical size:\\s*([0-9]+)x([0-9]+)").matcher(wm);
-            if (size.find()) {
-                detectedWidth = Integer.parseInt(size.group(1));
-                detectedHeight = Integer.parseInt(size.group(2));
+                } catch (Exception ignored) { }
             }
-        }
 
-        int detectedDensity = 0;
-        if (wm != null) {
-            Matcher densityMatch = Pattern.compile("Physical density:\\s*([0-9]+)").matcher(wm);
-            if (densityMatch.find()) detectedDensity = Integer.parseInt(densityMatch.group(1));
-        }
-        if (detectedDensity <= 0) {
-            String lcdDensity = RootShell.runShell("getprop ro.sf.lcd_density", 2000);
-            try { detectedDensity = Integer.parseInt(lcdDensity == null ? "" : lcdDensity.trim()); }
-            catch (Exception ignored) { }
-        }
+            // This shell request is intentionally performed on the worker thread.
+            String wm = runDisplayCommand("wm size; wm density", 3000);
+            if (wm == null) wm = RootShell.runShell("wm size; wm density", 3000);
+            if (wm != null) {
+                Matcher size = Pattern.compile("Physical size:\\s*([0-9]+)x([0-9]+)").matcher(wm);
+                if (size.find()) {
+                    detectedWidth = Integer.parseInt(size.group(1));
+                    detectedHeight = Integer.parseInt(size.group(2));
+                }
+            }
 
-        // Keep the last known physical baseline only when Android exposes no
-        // physical information at all. Never overwrite it with an active override.
-        if (detectedWidth <= 0 || detectedHeight <= 0) {
-            detectedWidth = prefs.getInt("base_width", dm.widthPixels);
-            detectedHeight = prefs.getInt("base_height", dm.heightPixels);
-        }
-        if (detectedDensity <= 0) {
-            detectedDensity = prefs.getInt("base_density", dm.densityDpi);
-        }
+            int detectedDensity = 0;
+            if (wm != null) {
+                Matcher densityMatch = Pattern.compile("Physical density:\\s*([0-9]+)").matcher(wm);
+                if (densityMatch.find()) detectedDensity = Integer.parseInt(densityMatch.group(1));
+            }
+            if (detectedDensity <= 0) {
+                String lcdDensity = RootShell.runShell("getprop ro.sf.lcd_density", 2000);
+                try { detectedDensity = Integer.parseInt(lcdDensity == null ? "" : lcdDensity.trim()); }
+                catch (Exception ignored) { }
+            }
 
-        baseWidth = detectedWidth;
-        baseHeight = detectedHeight;
-        baseDensity = detectedDensity;
-        prefs.edit().putInt("base_width", baseWidth).putInt("base_height", baseHeight)
-                .putInt("base_density", baseDensity).apply();
+            if (detectedWidth <= 0 || detectedHeight <= 0) {
+                detectedWidth = prefs.getInt("base_width", dm.widthPixels);
+                detectedHeight = prefs.getInt("base_height", dm.heightPixels);
+            }
+            if (detectedDensity <= 0) {
+                detectedDensity = prefs.getInt("base_density", dm.densityDpi);
+            }
+
+            final int finalWidth = detectedWidth;
+            final int finalHeight = detectedHeight;
+            final int finalDensity = detectedDensity;
+            runOnUiThread(() -> {
+                baseWidth = finalWidth;
+                baseHeight = finalHeight;
+                baseDensity = finalDensity;
+                prefs.edit().putInt("base_width", baseWidth).putInt("base_height", baseHeight)
+                        .putInt("base_density", baseDensity).apply();
+                showCurrent();
+            });
+        }, "PavoDisplayBaseline").start();
     }
 
     private void setProfile(int percent) {
