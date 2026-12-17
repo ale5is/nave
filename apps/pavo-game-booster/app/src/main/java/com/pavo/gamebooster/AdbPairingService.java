@@ -418,7 +418,11 @@ public final class AdbPairingService extends Service {
             resolveNext(forConnect, active);
             return false;
         }
-        List<String> hosts = localHosts(info);
+        // Shizuku's Wireless ADB client connects to the locally advertised
+        // adbd port through loopback on Android versions where adbd binds it
+        // there. Newer Android releases may bind only the Wi-Fi address, so
+        // retain the mDNS-resolved local addresses as fallbacks.
+        List<String> hosts = forConnect ? sessionHosts(info) : localHosts(info);
         int port = info.getPort();
         if (hosts.isEmpty() || port < 1 || port > 65535) {
             resolveNext(forConnect, active);
@@ -445,7 +449,7 @@ public final class AdbPairingService extends Service {
                                         NsdServiceInfo info) {
         if (!isCurrent(active, forConnect)
                 || !isCandidateCurrent(key, generation, forConnect ? connectSeen : pairingSeen)) return;
-        List<String> hosts = localHosts(info);
+        List<String> hosts = forConnect ? sessionHosts(info) : localHosts(info);
         int port = info.getPort();
         if (hosts.isEmpty() || port < 1 || port > 65535) return;
         if (forConnect) {
@@ -634,6 +638,22 @@ public final class AdbPairingService extends Service {
             }
         }
         return hosts;
+    }
+
+    /**
+     * Candidate addresses for this device's Wireless ADB session endpoint.
+     * Shizuku uses 127.0.0.1 for the local adbd listener. Keep the mDNS host
+     * candidates too: Android 17 can expose the listener only on the local
+     * network address. A local-interface match is still required before
+     * loopback is added, so a remote ADB service is never treated as ours.
+     */
+    private List<String> sessionHosts(NsdServiceInfo info) {
+        List<String> advertisedHosts = localHosts(info);
+        if (advertisedHosts.isEmpty()) return advertisedHosts;
+        List<String> candidates = new ArrayList<>(advertisedHosts.size() + 1);
+        candidates.add("127.0.0.1");
+        candidates.addAll(advertisedHosts);
+        return candidates;
     }
 
     private int addressRank(InetAddress address) {
