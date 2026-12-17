@@ -214,7 +214,7 @@ public final class MainActivity extends Activity {
             socket.setSoTimeout(1800);
             append("TCP: ABIERTO");
             sendPacket(socket.getOutputStream(), ADB_CNXN, 0x01000000, 4096,
-                    "host::\\0".getBytes(StandardCharsets.UTF_8));
+                    "host::\0".getBytes(StandardCharsets.UTF_8));
             Packet p = readPacket(new DataInputStream(socket.getInputStream()));
             describePacket(p);
         } catch (Exception e) {
@@ -237,7 +237,7 @@ public final class MainActivity extends Activity {
             DataInputStream in = new DataInputStream(socket.getInputStream());
             OutputStream out = socket.getOutputStream();
             append("TCP conectado.");
-            sendPacket(out, ADB_CNXN, 0x01000000, 4096, "host::\\0".getBytes(StandardCharsets.UTF_8));
+            sendPacket(out, ADB_CNXN, 0x01000000, 4096, "host::\0".getBytes(StandardCharsets.UTF_8));
 
             Packet first = readPacket(in);
             if (first.command != ADB_AUTH || first.arg0 != AUTH_TOKEN || first.payload.length != 20) {
@@ -368,7 +368,7 @@ public final class MainActivity extends Activity {
         b.putInt(n0inv.intValue());
         putLittleEndianBigInteger(b, rr, bytes);
         b.putInt(key.getPublicExponent().intValue());
-        String encoded = Base64.encodeToString(b.array(), Base64.NO_WRAP) + " pavo-local-test@android\\0";
+        String encoded = Base64.encodeToString(b.array(), Base64.NO_WRAP) + " pavo-local-test@android\0";
         return encoded.getBytes(StandardCharsets.UTF_8);
     }
 
@@ -442,7 +442,7 @@ public final class MainActivity extends Activity {
             String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
             logFile = new File(downloads, "Pavo-Local-ADB-" + stamp + ".txt");
             try (FileOutputStream out = new FileOutputStream(logFile, true)) {
-                out.write(("Pavo Local ADB Auth Test 2.0\\n").getBytes(StandardCharsets.UTF_8));
+                out.write(("Pavo Local ADB Auth Test 2.0\n").getBytes(StandardCharsets.UTF_8));
             }
         } catch (Exception e) {
             appendMemoryOnly("No se pudo preparar log en Descargas: " + e.getMessage());
@@ -466,7 +466,7 @@ public final class MainActivity extends Activity {
     }
 
     private void appendMemoryOnly(String line) {
-        synchronized (report) { report.append(line).append('\\n'); }
+        synchronized (report) { report.append(line).append('\n'); }
         if (output != null) runOnUiThread(() -> output.setText(report.toString()));
     }
 
