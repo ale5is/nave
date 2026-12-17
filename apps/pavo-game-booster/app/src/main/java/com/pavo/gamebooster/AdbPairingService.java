@@ -587,7 +587,7 @@ public final class AdbPairingService extends Service {
                     if (connectAttempts < 3) {
                         connectAttempts++;
                         main.postDelayed(this::connect, 1200);
-                    } else if (connectServiceKey != null && connectServiceKey.endsWith("|")) {
+                    } else {
                         connectHosts.clear(); connectPort = 0; connectServiceKey = null;
                         connectAttempts = 0;
                         stopConnectDiscovery();
