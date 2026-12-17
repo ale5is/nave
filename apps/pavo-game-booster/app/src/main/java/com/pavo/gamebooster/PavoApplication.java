@@ -10,8 +10,11 @@ import android.os.Looper;
 public final class PavoApplication extends Application implements Application.ActivityLifecycleCallbacks {
     private final Handler main = new Handler(Looper.getMainLooper());
     private int startedActivities;
+    // Activity stop/start callbacks can briefly report zero while moving between
+    // Pavo screens. Only TRIM_MEMORY_UI_HIDDEN marks the whole app as backgrounded.
+    private boolean appUiHidden;
     private final Runnable disconnectIfUnused = () -> {
-        if (startedActivities != 0) return;
+        if (startedActivities != 0 || !appUiHidden) return;
         boolean overlayRunning = getSharedPreferences("pavo_overlay", MODE_PRIVATE)
                 .getBoolean("running", false);
         boolean reconnectReturningToApp = getSharedPreferences("pavo_adb_pairing", MODE_PRIVATE)
@@ -28,17 +31,27 @@ public final class PavoApplication extends Application implements Application.Ac
 
     @Override public void onActivityStarted(Activity activity) {
         startedActivities++;
+        appUiHidden = false;
         main.removeCallbacks(disconnectIfUnused);
     }
 
     @Override public void onActivityStopped(Activity activity) {
         startedActivities = Math.max(0, startedActivities - 1);
-        if (startedActivities == 0) {
-            // Wait for Activity transitions and the overlay toggle's preference
-            // update before deciding whether the app has actually been left.
-            main.removeCallbacks(disconnectIfUnused);
-            main.postDelayed(disconnectIfUnused, 900);
+        if (startedActivities == 0) scheduleDisconnectCheck();
+    }
+
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_UI_HIDDEN) {
+            appUiHidden = true;
+            if (startedActivities == 0) scheduleDisconnectCheck();
         }
+    }
+
+    private void scheduleDisconnectCheck() {
+        // Debounce lifecycle callbacks; a screen transition is not an app exit.
+        main.removeCallbacks(disconnectIfUnused);
+        main.postDelayed(disconnectIfUnused, 900);
     }
 
     @Override public void onActivityCreated(Activity activity, Bundle state) {}
