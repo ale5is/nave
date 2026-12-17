@@ -1,5 +1,5 @@
 name: Pavo Game Booster Android CI
-run-name: Pavo Game Booster · ${{ github.ref_name }} · #${{ github.run_number }}
+run-name: Pavo Game Booster · \${{ github.ref_name }} · #\${{ github.run_number }}
 
 on:
   push:
@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pavo-game-booster-${{ github.event.pull_request.number || github.ref_name }}
+  group: pavo-game-booster-\${{ github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -45,59 +45,28 @@ jobs:
 
       - name: Configure persistent APK signing
         env:
-          PAVO_SIGNING_KEYSTORE_BASE64: ${{ secrets.PAVO_SIGNING_KEYSTORE_BASE64 }}
+          PAVO_SIGNING_KEYSTORE_BASE64: \${{ secrets.PAVO_SIGNING_KEYSTORE_BASE64 }}
         run: |
+          set -euo pipefail
           if [ -z "$PAVO_SIGNING_KEYSTORE_BASE64" ]; then
             echo "Missing PAVO_SIGNING_KEYSTORE_BASE64. Add the Pavo Game Booster signing keystore as a repository Actions secret."
             exit 1
           fi
-          set -euo pipefail
+
           KEYSTORE_PATH="$RUNNER_TEMP/pavo-game-booster.p12"
           printf '%s' "$PAVO_SIGNING_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
           test -s "$KEYSTORE_PATH"
 
-          # List the PKCS12 entries without suppressing keytool diagnostics.
-          # Resolve the private-key alias from the actual keystore instead of
-          # assuming its spelling; fail clearly if the password or file is invalid.
+          # Validate the PKCS12 store and discover its actual private-key alias.
+          # keytool diagnostics remain visible if the file or password is invalid.
           KEYSTORE_INFO="$(keytool -list -v -storetype PKCS12 -keystore "$KEYSTORE_PATH" -storepass android)"
           KEY_ALIAS="$(printf '%s\n' "$KEYSTORE_INFO" | awk -F': ' '/^Alias name: / { print $2 }')"
-          PRIVATE_KEY_COUNT="$(printf '%s\n' "$KEYSTORE_INFO" | grep -c '^Entry type: PrivateKeyEntry
-      - name: Compile debug APK
-        working-directory: apps/pavo-game-booster
-        run: gradle --no-daemon clean assembleDebug
-
-      - name: Name distributable APK
-        run: cp apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk apps/pavogamebooster.apk
-
-      - name: Verify APK
-        run: |
-          test -s apps/pavogamebooster.apk
-          file apps/pavogamebooster.apk
-          apksigner verify --verbose --print-certs apps/pavogamebooster.apk
-          unzip -l apps/pavogamebooster.apk | grep 'assets/licenses/Apache-2.0.txt'
-          unzip -l apps/pavogamebooster.apk | grep 'assets/third_party_licenses/THIRD_PARTY_NOTICES.txt'
-          unzip -l apps/pavogamebooster.apk | grep 'lib/armeabi-v7a/libGLES_pavo.so'
-          unzip -l apps/pavogamebooster.apk | grep 'lib/arm64-v8a/libGLES_pavo.so'
-          unzip -p apps/pavogamebooster.apk lib/armeabi-v7a/libGLES_pavo.so > /tmp/pavo-armv7.so
-          unzip -p apps/pavogamebooster.apk lib/arm64-v8a/libGLES_pavo.so > /tmp/pavo-arm64.so
-          readelf -Ws /tmp/pavo-armv7.so | grep 'AndroidGLESLayer_Initialize'
-          readelf -Ws /tmp/pavo-armv7.so | grep 'AndroidGLESLayer_GetProcAddress'
-          readelf -Ws /tmp/pavo-arm64.so | grep 'AndroidGLESLayer_Initialize'
-          readelf -Ws /tmp/pavo-arm64.so | grep 'AndroidGLESLayer_GetProcAddress'
-          sha256sum apps/pavogamebooster.apk
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: pavogamebooster-${{ github.sha }}
-          path: apps/pavogamebooster.apk
-          if-no-files-found: error
-          retention-days: 30
- || true)"
+          PRIVATE_KEY_COUNT="$(printf '%s\n' "$KEYSTORE_INFO" | grep -c '^Entry type: PrivateKeyEntry$' || true)"
           if [ "$PRIVATE_KEY_COUNT" -ne 1 ] || [ -z "$KEY_ALIAS" ]; then
             echo "Expected exactly one private-key entry in the Pavo Game Booster PKCS12 keystore; found $PRIVATE_KEY_COUNT."
             exit 1
           fi
+
           echo "Validated PKCS12 keystore and private-key alias: $KEY_ALIAS"
           echo "PAVO_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
           echo "PAVO_KEYSTORE_PASSWORD=android" >> "$GITHUB_ENV"
@@ -131,7 +100,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: pavogamebooster-${{ github.sha }}
+          name: pavogamebooster-\${{ github.sha }}
           path: apps/pavogamebooster.apk
           if-no-files-found: error
           retention-days: 30
