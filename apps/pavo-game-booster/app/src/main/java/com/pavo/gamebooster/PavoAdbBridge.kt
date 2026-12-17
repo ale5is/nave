@@ -131,9 +131,22 @@ object PavoAdbBridge {
                     Log.w(TAG, "Allowed shell command failed (exit=${response.exitCode}): ${response.allOutput.take(512)}")
                     null
                 }
-            } catch (_: Throwable) {
-                if (connection === current) connection = null
-                runCatching { current.close() }
+            } catch (error: Throwable) {
+                // A single shell request can fail without the wireless transport
+                // being dead (for example while the display stack is changing).
+                // Probe the same socket before discarding the shared ADB session.
+                Log.e(TAG, "ADB shell command failed; checking whether the shared session is still alive: $command", error)
+                val sessionAlive = runCatching {
+                    val probe = current.shell("id -u")
+                    probe.exitCode == 0 && probe.allOutput.trim() == "2000"
+                }.getOrDefault(false)
+                if (sessionAlive) {
+                    Log.w(TAG, "ADB session is still alive after command failure; keeping the shared connection.")
+                } else {
+                    Log.w(TAG, "ADB session probe failed; closing the unusable shared connection.")
+                    if (connection === current) connection = null
+                    runCatching { current.close() }
+                }
                 null
             }
         }
