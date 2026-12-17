@@ -22,8 +22,8 @@ android {
         applicationId 'com.pavo.gamebooster'
         minSdk 21
         targetSdk 35
-        versionCode 8
-        versionName '0.5.4'
+        versionCode 9
+        versionName '0.5.5'
         ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
     }
     if (pavoSigningConfigured) {

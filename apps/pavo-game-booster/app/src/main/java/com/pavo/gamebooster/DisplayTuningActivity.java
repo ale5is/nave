@@ -24,7 +24,6 @@ public class DisplayTuningActivity extends Activity {
         // A saved manual backup is not necessarily an unconfirmed change.
         // Only the explicit pending flag authorizes the timed rollback.
         if (backup.getBoolean("saved", false) && backup.getBoolean("pending_confirmation", false)) {
-            backup.edit().putBoolean("pending_confirmation", false).apply();
             status.setText("Tiempo agotado: restaurando automáticamente la pantalla…");
             restore();
         }
@@ -100,7 +99,9 @@ public class DisplayTuningActivity extends Activity {
         addButton(root,"VOLVER A RESOLUCIÓN FÍSICA",v -> resetPhysical());
         backButton = new Button(this);
         backButton.setText("VOLVER");
-        backButton.setEnabled(false);
+        // Returning is allowed by default. Keep it locked only while a display
+        // change is awaiting confirmation or its safety rollback is running.
+        backButton.setEnabled(!backup.getBoolean("pending_confirmation", false));
         backButton.setOnClickListener(v -> returnToPavo());
         root.addView(backButton);
 
@@ -275,7 +276,10 @@ public class DisplayTuningActivity extends Activity {
     private void restore() {
         if(!backup.getBoolean("saved",false)){status.setText("No hay valores guardados.");return;}
         String s=backup.getString("size","reset"), d=backup.getString("density","reset");
-        execute("wm size " + safe(s) + " && wm density " + safe(d), true, false);
+        execute("wm size " + safe(s) + " && wm density " + safe(d), true, false, () -> {
+            backButton.setEnabled(true);
+            status.setText("Resolución anterior restaurada. Pulsa VOLVER para regresar a Pavo.");
+        });
     }
 
     private void resetPhysical() {
@@ -297,6 +301,7 @@ public class DisplayTuningActivity extends Activity {
     }
 
     private void execute(String command, boolean clearBackupOnSuccess, boolean captureBackup, Runnable onSuccess) {
+        backButton.setEnabled(false);
         status.setText("Aplicando cambios…");
         new Thread(() -> {
             // Snapshot the existing override before changing anything. Keep an
@@ -305,9 +310,12 @@ public class DisplayTuningActivity extends Activity {
                     && backup.getBoolean("pending_confirmation", false))) {
                 String current = runDisplayCommand("wm size; wm density", 5000);
                 if (current == null) {
-                    runOnUiThread(() -> status.setText(Build.VERSION.SDK_INT >= 24 && Build.VERSION.SDK_INT < 30
-                            ? "ADB local no disponible. Vuelve al menú principal y prueba ADB local; si el fabricante no lo permite, inicia Shizuku como alternativa o activa MODO ROOT DE PAVO. No se modificó nada."
-                            : "No hay acceso para cambiar la pantalla. Comprueba Depuración USB/inalámbrica o activa MODO ROOT DE PAVO. No se modificó nada."));
+                    runOnUiThread(() -> {
+                        backButton.setEnabled(!backup.getBoolean("pending_confirmation", false));
+                        status.setText(Build.VERSION.SDK_INT >= 24 && Build.VERSION.SDK_INT < 30
+                                ? "ADB local no disponible. Vuelve al menú principal y prueba ADB local; si el fabricante no lo permite, inicia Shizuku como alternativa o activa MODO ROOT DE PAVO. No se modificó nada."
+                                : "No hay acceso para cambiar la pantalla. Comprueba Depuración USB/inalámbrica o activa MODO ROOT DE PAVO. No se modificó nada.");
+                    });
                     return;
                 }
                 backup.edit().putBoolean("saved", true).putBoolean("pending_confirmation", false)
@@ -317,6 +325,7 @@ public class DisplayTuningActivity extends Activity {
             String result=runDisplayCommand(command,9000);
             runOnUiThread(() -> {
                 if (result == null) {
+                    backButton.setEnabled(!backup.getBoolean("pending_confirmation", false));
                     status.setText(Build.VERSION.SDK_INT >= 24 && Build.VERSION.SDK_INT < 30
                             ? "No se pudo aplicar. ADB local no respondió o no tiene permisos suficientes; conecta Shizuku desde el menú principal o activa MODO ROOT DE PAVO. No se aplicó el cambio."
                             : "No se pudo aplicar. Comprueba ADB local/inalámbrico o activa MODO ROOT DE PAVO. No se aplicó el cambio.");
@@ -350,6 +359,7 @@ public class DisplayTuningActivity extends Activity {
         // The snapshot is only a temporary safety net. Once confirmed, discard
         // it instead of retaining a manual "restore previous backup" option.
         backup.edit().clear().apply();
+        backButton.setEnabled(true);
         status.setText("Cambio confirmado. Android conservará la resolución y el DPI elegidos.");
     }
 
