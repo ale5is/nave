@@ -9,6 +9,8 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Log;
+import android.view.View;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.widget.Button;
@@ -32,6 +34,8 @@ public class AppManagerActivity extends Activity {
     private Button closeAll;
     private Dialog cleanupDialog;
     private TextView cleanupProgress;
+    private ProgressBar cleanupBar;
+    private LinearLayout contentRoot;
     private final Set<String> selectedPackages = new LinkedHashSet<>();
     private final List<CheckBox> appChecks = new ArrayList<>();
     private final List<ApplicationInfo> userApps = new ArrayList<>(), systemApps = new ArrayList<>();
@@ -45,6 +49,7 @@ public class AppManagerActivity extends Activity {
         resolveProtectedPackages();
 
         LinearLayout root = new LinearLayout(this);
+        contentRoot = root;
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(18,18,18,18);
         root.setBackgroundColor(0xFF101827);
@@ -292,32 +297,48 @@ public class AppManagerActivity extends Activity {
         closeAll.setEnabled(false);
         showCleanupScreen(safe.size());
         new Thread(()->{
-            final int[] counts = new int[4]; // stopped, cache cleared, stop failures, cache failures
+            final int[] counts = new int[5]; // stopped, cache cleared, stop failures, cache failures, unsupported cache-only
             for (int i = 0; i < safe.size(); i++) {
                 String pkg = safe.get(i);
                 final int current = i + 1;
+                final int percentBefore = Math.round(i * 100f / safe.size());
                 runOnUiThread(() -> {
                     if (cleanupProgress != null) cleanupProgress.setText(
-                            "Optimizando aplicaciones…\n" + current + " de " + safe.size());
+                            "Procesando " + pkg + "\n" + current + " de " + safe.size()
+                                    + " aplicaciones · " + percentBefore + "%");
+                    if (cleanupBar != null) cleanupBar.setProgress(current - 1);
                 });
                 String stopResult = runMaintenanceCommand("am force-stop --user current " + pkg);
                 if (stopResult != null) counts[0]++; else counts[2]++;
-                String cacheResult = runMaintenanceCommand("pm clear --user current --cache-only " + pkg);
-                if (cacheResult != null && cacheResult.toLowerCase().contains("success")) counts[1]++;
-                else counts[3]++;
+                if (Build.VERSION.SDK_INT >= 33) {
+                    String cacheResult = runMaintenanceCommand("pm clear --user current --cache-only " + pkg);
+                    if (cacheResult != null && cacheResult.toLowerCase().contains("success")) counts[1]++;
+                    else {
+                        counts[3]++;
+                        Log.w("PavoAppManager", "Cache-only clear failed for " + pkg
+                                + (cacheResult == null ? " (command rejected or unavailable)" : ": " + cacheResult));
+                    }
+                } else {
+                    // Android 11 and 12 do not expose pm clear --cache-only.
+                    // Never replace it with pm clear: that would erase app data.
+                    counts[4]++;
+                }
+                final int completed = current;
+                final int percent = Math.round(completed * 100f / safe.size());
+                runOnUiThread(() -> {
+                    if (cleanupProgress != null) cleanupProgress.setText(
+                            "Procesadas " + completed + " de " + safe.size() + " aplicaciones · " + percent + "%");
+                    if (cleanupBar != null) cleanupBar.setProgress(completed);
+                });
             }
             runOnUiThread(()->{
                 dismissCleanupScreen();
                 status.setText("Proceso terminado: " + counts[0] + " detenidas, " + counts[1]
                         + " cachés limpiadas, " + counts[2] + " cierres fallidos y " + counts[3]
-                        + " cachés no disponibles. No se borraron datos personales.");
+                        + " cachés no disponibles y " + counts[4] + " sin soporte de limpieza selectiva."
+                        + (counts[4] > 0 ? " Android anterior a 13 no ofrece pm clear --cache-only; se conservaron los datos y cachés." : "")
+                        + " No se borraron datos personales.");
                 clearSelection();
-                if (!getSharedPreferences("pavo_overlay", MODE_PRIVATE).getBoolean("running", false)) {
-                    ShizukuCommandClient.disconnect();
-                }
-                startActivity(new Intent(this, MainActivity.class)
-                        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
-                finish();
             });
         },"PavoCloseAll").start();
     }
@@ -353,8 +374,11 @@ public class AppManagerActivity extends Activity {
         panel.setGravity(Gravity.CENTER);
         panel.setPadding(32, 32, 32, 32);
         panel.setBackgroundColor(0xFF101827);
-        ProgressBar spinner = new ProgressBar(this);
-        panel.addView(spinner, new LinearLayout.LayoutParams(72, 72));
+        cleanupBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        cleanupBar.setIndeterminate(false);
+        cleanupBar.setMax(total);
+        cleanupBar.setProgress(0);
+        panel.addView(cleanupBar, new LinearLayout.LayoutParams(-1, 18));
         TextView title = new TextView(this);
         title.setText("OPTIMIZANDO EL DISPOSITIVO");
         title.setTextColor(0xFFFFFFFF);
@@ -363,20 +387,21 @@ public class AppManagerActivity extends Activity {
         title.setPadding(0, 24, 0, 8);
         panel.addView(title);
         cleanupProgress = new TextView(this);
-        cleanupProgress.setText("Preparando " + total + " aplicaciones…");
+        cleanupProgress.setText("Preparando 0 de " + total + " aplicaciones · 0%");
         cleanupProgress.setTextColor(0xFF9FB4CE);
         cleanupProgress.setGravity(Gravity.CENTER);
         panel.addView(cleanupProgress);
+        if (contentRoot != null) contentRoot.setVisibility(View.INVISIBLE);
         cleanupDialog.setContentView(panel);
         cleanupDialog.setCancelable(false);
         cleanupDialog.setCanceledOnTouchOutside(false);
         cleanupDialog.show();
         if (cleanupDialog.getWindow() != null) {
-            cleanupDialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            cleanupDialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xFF101827));
             cleanupDialog.getWindow().setLayout(-1, -1);
             cleanupDialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
             android.view.WindowManager.LayoutParams attributes = cleanupDialog.getWindow().getAttributes();
-            attributes.dimAmount = 0.95f;
+            attributes.dimAmount = 1.0f;
             cleanupDialog.getWindow().setAttributes(attributes);
         }
     }
@@ -385,6 +410,8 @@ public class AppManagerActivity extends Activity {
         if (cleanupDialog != null && cleanupDialog.isShowing()) cleanupDialog.dismiss();
         cleanupDialog = null;
         cleanupProgress = null;
+        cleanupBar = null;
+        if (contentRoot != null) contentRoot.setVisibility(View.VISIBLE);
     }
 
     private void clearSelection() {

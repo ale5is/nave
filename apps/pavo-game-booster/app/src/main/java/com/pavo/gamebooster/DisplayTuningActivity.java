@@ -367,7 +367,12 @@ public class DisplayTuningActivity extends Activity {
     }
 
     private void resetPhysical() {
-        execute("wm size reset && wm density reset", false, true);
+        // Returning to the panel's physical defaults is an undo operation, not
+        // a new experimental override: never ask for confirmation or schedule
+        // a timed rollback for it.
+        safetyHandler.removeCallbacks(rollbackTask);
+        backup.edit().putBoolean("pending_confirmation", false).apply();
+        execute("wm size reset && wm density reset", true, false);
     }
 
     private String safe(String value) {

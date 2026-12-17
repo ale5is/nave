@@ -1,6 +1,6 @@
 # Pavo Game Booster
 
-Versión de desarrollo: **0.5.0**.
+Versión de desarrollo: **0.5.1**.
 
 Android nativo Java, API mínima 21, target API 35. Combina monitorización, gestión de aplicaciones, perfiles gráficos, diagnóstico/capa GLES experimental y vigilancia térmica.
 
@@ -34,13 +34,14 @@ Android nativo Java, API mínima 21, target API 35. Combina monitorización, ges
 ## Compilación
 Desde esta carpeta: gradle --no-daemon assembleDebug.
 El workflow del repositorio compila este subproyecto en GitHub Actions con JDK 17, NDK 27.2.12479018 y CMake 3.22.1.
+El APK distribuible se publica como `pavogamebooster.apk`. Pavo Game Booster reutiliza el almacén permanente de PavoHorizon (`PavoHorizon-release.keystore`), sin generar una clave nueva. Configura en los secretos de Actions de este repositorio: `PAVO_SIGNING_KEYSTORE_BASE64` (contenido Base64 del archivo `PAVO_ANDROID_DEBUG_KEYSTORE_BASE64.txt`), `PAVO_SIGNING_STORE_PASSWORD` (`android`), `PAVO_SIGNING_KEY_ALIAS` (`androiddebugkey`) y `PAVO_SIGNING_KEY_PASSWORD` (`android`). Los secretos son propios de cada repositorio: el secreto existente en PavoHorizon no se transfiere automáticamente a `ale5is/nave`. El workflow falla antes de compilar si falta alguno; no genera APKs con firmas efímeras. Conserva el keystore original de forma privada: todas las futuras actualizaciones de esta misma aplicación deben usar exactamente esa clave.
 
 ## Seguridad Root
 Root se solicita exclusivamente cuando el usuario activa el botón MODO ROOT DE PAVO en la pantalla principal. Ningún botón de las pantallas internas solicita Root; si el modo global está apagado, las operaciones privilegiadas se rechazan sin abrir Magisk. Desactivar el modo cierra la sesión `su`. Resolución/DPI y FPS pueden funcionar sin Root mediante ADB integrado en Android 11+ o Shizuku en Android 7–10; la identidad shell no equivale a Root y no habilita todas las operaciones privilegiadas. Pavo no modifica governors, frecuencias CPU/GPU, voltajes ni límites térmicos. Root no elimina las restricciones de seguridad del cargador GLES.
 
 ## Gestor de aplicaciones y cierre
 - Separa las aplicaciones instaladas por el usuario de las aplicaciones del sistema. La selección recomendada solo incluye apps de usuario y excluye Pavo, launcher, teclado y servicios de accesibilidad activos. Los componentes Android esenciales conocidos no se pueden seleccionar en la pestaña Sistema.
-- Con Root, ADB integrado (Android 11+) o Shizuku (Android 7–10) intenta `am force-stop` y después `pm clear --user current --cache-only` para cada paquete. La segunda orden elimina solo la caché de la aplicación, no sus datos privados; el resultado se cuenta por separado porque algunos fabricantes/versiones pueden denegarla. Durante la operación se muestra una pantalla de carga y, al terminar, Pavo vuelve a primer plano. El cierre de apps instaladas puede interrumpir descargas, reproducción, notificaciones o tareas en curso.
+- Con Root, ADB integrado (Android 11+) o Shizuku (Android 7–10) intenta `am force-stop` para cada paquete. La limpieza selectiva usa `pm clear --user current --cache-only` únicamente en Android 13/API 33+, donde existe esa opción. Android 11/12 y versiones anteriores no la ofrecen: Pavo informa la limitación y no usa `pm clear` sin `--cache-only`, porque borraría también los datos privados. Durante la operación se muestra una pantalla de progreso con porcentaje; al terminar vuelve a mostrarse el gestor. El cierre de apps instaladas puede interrumpir descargas, reproducción, notificaciones o tareas en curso.
 - Si no hay Root ni una conexión ADB/Shizuku activa, la alternativa de Accesibilidad recorre Ajustes aplicación por aplicación; no puede ocultar esas pantallas ni borrar caché. Al terminar intenta volver a Pavo.
 - Desde Android 14, una app de terceros no puede finalizar procesos de otras apps mediante killBackgroundProcesses; sin Root/ADB/Shizuku no se garantiza un cierre real.
 - Al apagar el overlay, Pavo detiene el muestreador y desactiva SurfaceFlinger timestats. En la ruta Shizuku elimina su UserService propio sin detener el servidor compartido. En la ruta ADB integrada no crea un proceso auxiliar de shell: la conexión TLS vive dentro del proceso de Pavo y se cierra al apagar el overlay o terminar la limpieza.

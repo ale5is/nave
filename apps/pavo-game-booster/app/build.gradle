@@ -3,6 +3,11 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
+def pavoSigningConfigured = System.getenv('PAVO_KEYSTORE_PATH')
+        && System.getenv('PAVO_KEYSTORE_PASSWORD')
+        && System.getenv('PAVO_KEY_ALIAS')
+        && System.getenv('PAVO_KEY_PASSWORD')
+
 android {
     namespace 'com.pavo.gamebooster'
     compileSdk 35
@@ -17,9 +22,19 @@ android {
         applicationId 'com.pavo.gamebooster'
         minSdk 21
         targetSdk 35
-        versionCode 4
-        versionName '0.5.0'
+        versionCode 5
+        versionName '0.5.1'
         ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
+    }
+    if (pavoSigningConfigured) {
+        signingConfigs {
+            pavoStable {
+                storeFile file(System.getenv('PAVO_KEYSTORE_PATH'))
+                storePassword System.getenv('PAVO_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('PAVO_KEY_ALIAS')
+                keyPassword System.getenv('PAVO_KEY_PASSWORD')
+            }
+        }
     }
     ndkVersion '27.2.12479018'
     externalNativeBuild {
@@ -31,7 +46,11 @@ android {
     }
     kotlinOptions { jvmTarget = '1.8' }
     buildTypes {
-        debug { applicationIdSuffix '.debug'; versionNameSuffix '-debug' }
+        debug {
+            applicationIdSuffix '.debug'
+            versionNameSuffix '-debug'
+            if (pavoSigningConfigured) signingConfig signingConfigs.pavoStable
+        }
         release { minifyEnabled false }
     }
 }

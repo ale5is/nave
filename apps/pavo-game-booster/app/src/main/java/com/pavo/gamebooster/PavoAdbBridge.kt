@@ -127,7 +127,10 @@ object PavoAdbBridge {
             if (!isAllowed(command)) return@synchronized null
             try {
                 val response = current.shell(command)
-                if (response.exitCode == 0) response.allOutput else null
+                if (response.exitCode == 0) response.allOutput else {
+                    Log.w(TAG, "Allowed shell command failed (exit=${response.exitCode}): ${response.allOutput.take(512)}")
+                    null
+                }
             } catch (_: Throwable) {
                 if (connection === current) connection = null
                 runCatching { current.close() }

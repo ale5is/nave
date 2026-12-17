@@ -48,30 +48,56 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Configure persistent APK signing
+        env:
+          PAVO_SIGNING_KEYSTORE_BASE64: ${{ secrets.PAVO_SIGNING_KEYSTORE_BASE64 }}
+          PAVO_SIGNING_STORE_PASSWORD: ${{ secrets.PAVO_SIGNING_STORE_PASSWORD }}
+          PAVO_SIGNING_KEY_ALIAS: ${{ secrets.PAVO_SIGNING_KEY_ALIAS }}
+          PAVO_SIGNING_KEY_PASSWORD: ${{ secrets.PAVO_SIGNING_KEY_PASSWORD }}
+        run: |
+          for value in "$PAVO_SIGNING_KEYSTORE_BASE64" "$PAVO_SIGNING_STORE_PASSWORD" "$PAVO_SIGNING_KEY_ALIAS" "$PAVO_SIGNING_KEY_PASSWORD"; do
+            if [ -z "$value" ]; then
+              echo "Missing persistent signing secret. Configure PAVO_SIGNING_KEYSTORE_BASE64, PAVO_SIGNING_STORE_PASSWORD, PAVO_SIGNING_KEY_ALIAS and PAVO_SIGNING_KEY_PASSWORD before building an updateable APK."
+              exit 1
+            fi
+          done
+          printf '%s' "$PAVO_SIGNING_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/pavo-game-booster.jks"
+          test -s "$RUNNER_TEMP/pavo-game-booster.jks"
+          keytool -list -keystore "$RUNNER_TEMP/pavo-game-booster.jks" \
+            -storepass "$PAVO_SIGNING_STORE_PASSWORD" \
+            -alias "$PAVO_SIGNING_KEY_ALIAS" >/dev/null
+          echo "PAVO_KEYSTORE_PATH=$RUNNER_TEMP/pavo-game-booster.jks" >> "$GITHUB_ENV"
+          echo "PAVO_KEYSTORE_PASSWORD=$PAVO_SIGNING_STORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "PAVO_KEY_ALIAS=$PAVO_SIGNING_KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "PAVO_KEY_PASSWORD=$PAVO_SIGNING_KEY_PASSWORD" >> "$GITHUB_ENV"
+
       - name: Compile debug APK
         working-directory: apps/pavo-game-booster
         run: gradle --no-daemon clean assembleDebug
 
+      - name: Name distributable APK
+        run: cp apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk apps/pavogamebooster.apk
+
       - name: Verify APK
         run: |
-          test -s apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk
-          file apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk
-          unzip -l apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk | grep 'assets/licenses/Apache-2.0.txt'
-          unzip -l apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk | grep 'assets/third_party_licenses/THIRD_PARTY_NOTICES.txt'
-          unzip -l apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk | grep 'lib/armeabi-v7a/libGLES_pavo.so'
-          unzip -l apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/libGLES_pavo.so'
-          unzip -p apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk lib/armeabi-v7a/libGLES_pavo.so > /tmp/pavo-armv7.so
-          unzip -p apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk lib/arm64-v8a/libGLES_pavo.so > /tmp/pavo-arm64.so
+          test -s apps/pavogamebooster.apk
+          file apps/pavogamebooster.apk
+          unzip -l apps/pavogamebooster.apk | grep 'assets/licenses/Apache-2.0.txt'
+          unzip -l apps/pavogamebooster.apk | grep 'assets/third_party_licenses/THIRD_PARTY_NOTICES.txt'
+          unzip -l apps/pavogamebooster.apk | grep 'lib/armeabi-v7a/libGLES_pavo.so'
+          unzip -l apps/pavogamebooster.apk | grep 'lib/arm64-v8a/libGLES_pavo.so'
+          unzip -p apps/pavogamebooster.apk lib/armeabi-v7a/libGLES_pavo.so > /tmp/pavo-armv7.so
+          unzip -p apps/pavogamebooster.apk lib/arm64-v8a/libGLES_pavo.so > /tmp/pavo-arm64.so
           readelf -Ws /tmp/pavo-armv7.so | grep 'AndroidGLESLayer_Initialize'
           readelf -Ws /tmp/pavo-armv7.so | grep 'AndroidGLESLayer_GetProcAddress'
           readelf -Ws /tmp/pavo-arm64.so | grep 'AndroidGLESLayer_Initialize'
           readelf -Ws /tmp/pavo-arm64.so | grep 'AndroidGLESLayer_GetProcAddress'
-          sha256sum apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk
+          sha256sum apps/pavogamebooster.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: pavo-game-booster-debug-${{ github.sha }}
-          path: apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk
+          name: pavogamebooster-${{ github.sha }}
+          path: apps/pavogamebooster.apk
           if-no-files-found: error
           retention-days: 30

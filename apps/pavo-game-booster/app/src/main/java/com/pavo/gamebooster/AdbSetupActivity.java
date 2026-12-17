@@ -50,19 +50,11 @@ public class AdbSetupActivity extends Activity {
         notificationPairing.setOnClickListener(v -> requestNotificationsAndStartPairing());
         content.addView(notificationPairing);
 
-        Button openSettings = new Button(this);
-        openSettings.setText("ABRIR OPCIONES DE DESARROLLADOR");
-        openSettings.setOnClickListener(v -> {
-            try { startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)); }
-            catch (Exception error) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
-        });
-        content.addView(openSettings);
-
         TextView steps = text(
                 "1. Pulsa ‘Iniciar emparejamiento automático’; Pavo crea la notificación y abre Opciones de desarrollador.\n"
                 + "2. Activa Depuración inalámbrica y entra en ‘Emparejar dispositivo con código’.\n"
-                + "3. Desliza el panel de notificaciones y escribe el código de seis dígitos en la notificación de Pavo, igual que en Shizuku.\n"
-                + "4. Pavo detecta automáticamente ambos puertos, guarda su identidad y conecta. No necesitas copiar puertos ni activar Accesibilidad para emparejar.",
+                + "3. Desliza el panel de notificaciones y escribe el código de seis dígitos en la notificación de Pavo.\n"
+                + "4. Pavo detecta los puertos, guarda su identidad y conecta. No necesitas copiar puertos ni activar Accesibilidad para emparejar.",
                 14, 0xFFEAF2FF);
         steps.setPadding(0, 16, 0, 12);
         content.addView(steps);
