@@ -1,10 +1,7 @@
 package com.pavo.gamebooster;
 
 import android.app.Activity;
-import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.os.Bundle;
-import android.net.Uri;
 import android.util.DisplayMetrics;
 import android.view.Display;
 import android.view.WindowManager;
@@ -15,27 +12,12 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import rikka.shizuku.Shizuku;
 
 public class DisplayTuningActivity extends Activity {
     private EditText width, height, density;
     private TextView info, status;
-    private Button shizukuButton;
     private Button backButton;
     private android.content.SharedPreferences prefs, backup;
-    private static final int SHIZUKU_PERMISSION_REQUEST = 7301;
-    private final Shizuku.OnBinderReceivedListener binderReceived = this::onShizukuBinderReceived;
-    private final Shizuku.OnBinderDeadListener binderDead = () -> {
-        updateShizukuButton();
-    };
-    private final Shizuku.OnRequestPermissionResultListener permissionResult = (requestCode, grantResult) -> {
-        if (requestCode != SHIZUKU_PERMISSION_REQUEST) return;
-        if (grantResult == PackageManager.PERMISSION_GRANTED) {
-            ShizukuCommandClient.connect(this);
-            status.setText("Permiso concedido. Conectando Shizuku para resolución y FPS…");
-        }
-        else status.setText("Shizuku no concedió permiso. No se modificó la pantalla.");
-    };
     private final android.os.Handler safetyHandler = new android.os.Handler();
     private final Runnable rollbackTask = () -> {
         // A saved manual backup is not necessarily an unconfirmed change.
@@ -72,16 +54,10 @@ public class DisplayTuningActivity extends Activity {
         status.setPadding(0,4,0,12);
         root.addView(status);
 
-        shizukuButton = new Button(this);
-        shizukuButton.setText(AdbCompat.isSupported()
-                ? "CONFIGURAR ADB INTEGRADO · SIN APP EXTRA"
-                : "CONECTAR SHIZUKU · SIN ROOT");
-        shizukuButton.setOnClickListener(v -> connectShizuku());
-        root.addView(shizukuButton);
         TextView accessHint = text(12);
         accessHint.setText(AdbCompat.isSupported()
-                ? "Sin Root y sin instalar otra app: Pavo incluye su propio cliente ADB. Empareja una vez desde Depuración inalámbrica y vuelve a conectar con el puerto actual después de reiniciar o reactivar esa función. En Android 7–10 puedes usar Shizuku iniciado desde un ordenador. Alternativamente, activa MODO ROOT DE PAVO."
-                : "Sin Root: en Android 7–10 puedes usar Shizuku iniciado desde un ordenador. En Android 5/6 solo está disponible el modo Root global. Alternativamente, activa MODO ROOT DE PAVO.");
+                ? "El acceso ADB se configura únicamente desde el botón de conexión del menú principal de Pavo. Esta pantalla solo administra resolución y DPI. Si Android reinicia Depuración inalámbrica, vuelve al menú principal y reconecta con el puerto actual."
+                : "El acceso Shizuku se configura desde el botón de conexión del menú principal de Pavo. Esta pantalla solo administra resolución y DPI. En Android 5/6 solo está disponible el modo Root global.");
         accessHint.setPadding(0,0,0,12);
         root.addView(accessHint);
 
@@ -133,91 +109,13 @@ public class DisplayTuningActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(root);
         setContentView(scroll);
-        if (android.os.Build.VERSION.SDK_INT >= 24) {
-            Shizuku.addBinderReceivedListenerSticky(binderReceived);
-            Shizuku.addBinderDeadListener(binderDead);
-            Shizuku.addRequestPermissionResultListener(permissionResult);
-        }
-        updateShizukuButton();
         loadBaseline();
         showCurrent();
-    }
-
-    private void connectShizuku() {
-        if (AdbCompat.isSupported()) {
-            startActivity(new Intent(this, AdbSetupActivity.class));
-            return;
-        }
-        if (android.os.Build.VERSION.SDK_INT < 24) {
-            status.setText("Esta integración de Shizuku requiere Android 7.0/API 24 o superior. En versiones anteriores puedes usar el modo Root global.");
-            return;
-        }
-        try {
-            if (!Shizuku.pingBinder()) {
-                Intent launch = getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");
-                if (launch != null) startActivity(launch);
-                else startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/")));
-                status.setText("Abre Shizuku, inicia el servicio con Depuración inalámbrica y vuelve aquí para conectar.");
-                return;
-            }
-            if (Shizuku.isPreV11()) {
-                status.setText("Esta versión de Shizuku es demasiado antigua. Actualízala para usar el modo sin root.");
-                return;
-            }
-            if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
-                Shizuku.requestPermission(SHIZUKU_PERMISSION_REQUEST);
-                status.setText("Esperando que concedas permiso a Pavo desde Shizuku…");
-                return;
-            }
-            bindShizukuService();
-        } catch (Throwable error) {
-            status.setText("No se pudo conectar con Shizuku: " + error.getClass().getSimpleName());
-        }
-    }
-
-    private void onShizukuBinderReceived() {
-        updateShizukuButton();
-        status.setText("Shizuku está activo. Pulsa CONECTAR para autorizar el modo ADB sin root.");
-    }
-
-    private void bindShizukuService() {
-        try {
-            if (Shizuku.getUid() != 2000) {
-                status.setText("Shizuku está ejecutándose como Root. Para este modo sin root, reinícialo desde Depuración inalámbrica (UID shell 2000).");
-                return;
-            }
-            ShizukuCommandClient.connect(this);
-            status.setText("Conectando Shizuku en modo ADB sin root para resolución y FPS…");
-        } catch (Throwable error) {
-            status.setText("No se pudo iniciar el servicio Shizuku: " + error.getClass().getSimpleName());
-        }
-    }
-
-    private void updateShizukuButton() {
-        if (shizukuButton == null) return;
-        shizukuButton.setText(AdbCompat.isSupported()
-                ? (AdbCompat.isConnected() ? "ADB INTEGRADO CONECTADO · UID 2000" : "CONFIGURAR ADB INTEGRADO · SIN APP EXTRA")
-                : (ShizukuCommandClient.isConnected() ? "SHIZUKU CONECTADO · ADB SIN ROOT" : "CONECTAR SHIZUKU · SIN ROOT"));
-        shizukuButton.setEnabled(true);
     }
 
     private String runDisplayCommand(String command, long timeoutMs) {
         if (RootShell.isRootMode()) return RootShell.run(command, timeoutMs);
         return ShizukuCommandClient.execute(command, timeoutMs);
-    }
-
-    @Override protected void onDestroy() {
-        if (android.os.Build.VERSION.SDK_INT >= 24) {
-            Shizuku.removeBinderReceivedListener(binderReceived);
-            Shizuku.removeBinderDeadListener(binderDead);
-            Shizuku.removeRequestPermissionResultListener(permissionResult);
-        }
-        super.onDestroy();
-    }
-
-    @Override protected void onResume() {
-        super.onResume();
-        updateShizukuButton();
     }
 
     private TextView text(int size) {
@@ -398,7 +296,7 @@ public class DisplayTuningActivity extends Activity {
                     && backup.getBoolean("pending_confirmation", false))) {
                 String current = runDisplayCommand("wm size; wm density", 5000);
                 if (current == null) {
-                    runOnUiThread(() -> status.setText("No hay acceso para cambiar la pantalla. Conecta Shizuku en modo ADB sin root o activa MODO ROOT DE PAVO en la pantalla principal. No se modificó nada."));
+                    runOnUiThread(() -> status.setText("No hay acceso para cambiar la pantalla. Vuelve al menú principal y conecta ADB/Shizuku o activa MODO ROOT DE PAVO. No se modificó nada."));
                     return;
                 }
                 backup.edit().putBoolean("saved", true).putBoolean("pending_confirmation", false)

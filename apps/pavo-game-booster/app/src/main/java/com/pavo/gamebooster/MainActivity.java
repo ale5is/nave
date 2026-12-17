@@ -127,21 +127,25 @@ public class MainActivity extends Activity {
         }
         if (ShizukuCommandClient.isConnected()) updateShizukuButton();
         handler.post(refresh);
-        showFirstResolutionSetup();
+        showFirstConnectionSetup();
     }
 
-    private void showFirstResolutionSetup() {
-        android.content.SharedPreferences prefs = getSharedPreferences("display_profiles", MODE_PRIVATE);
-        if (prefs.getBoolean("first_setup_seen", false)) return;
-        prefs.edit().putBoolean("first_setup_seen", true).apply();
+    private void showFirstConnectionSetup() {
+        if (Build.VERSION.SDK_INT < 24 || ShizukuCommandClient.isConnected()
+                || (AdbCompat.isSupported() && AdbCompat.isConnected())) return;
+        android.content.SharedPreferences prefs = getSharedPreferences("pavo_adb_pairing", MODE_PRIVATE);
+        if (prefs.getBoolean("first_connection_prompt_seen", false)) return;
+        prefs.edit().putBoolean("first_connection_prompt_seen", true).apply();
+        boolean paired = AdbCompat.isSupported() && AdbCompat.hasIdentity(this);
         new AlertDialog.Builder(this)
-                .setTitle("Configura tu pantalla")
+                .setTitle(paired ? "Vuelve a conectar ADB inalámbrico" : "Conecta Pavo de forma inalámbrica")
                 .setMessage(AdbCompat.isSupported()
-                        ? "Puedes cambiar resolución y DPI con el ADB integrado de Pavo, sin instalar otra app ni activar Root. Solo debes emparejar una vez desde Depuración inalámbrica."
-                        : "Puedes cambiar resolución y DPI con Shizuku (ADB, sin Root) o activar el modo Root desde el botón principal de Pavo.")
+                        ? (paired
+                            ? "Pavo ya conserva su identidad de emparejamiento. Para usar resolución y FPS sin Root, vuelve a conectar desde el botón ADB del menú principal. No necesitas volver a emparejar salvo que Android elimine el vínculo."
+                            : "Para usar resolución y FPS sin Root, vincula Pavo una vez desde el botón ADB del menú principal. La conexión no es necesaria para iniciar Pavo ni para usar sus funciones básicas.")
+                        : "Para usar resolución y FPS sin Root, inicia Shizuku y conecta desde el botón del menú principal. La pantalla de resolución no administra la conexión.")
                 .setNegativeButton("MÁS TARDE", null)
-                .setPositiveButton("CONFIGURAR", (d, w) ->
-                        startActivity(new Intent(this, DisplayTuningActivity.class)))
+                .setPositiveButton("IR A CONECTAR", (d, w) -> connectShizuku())
                 .show();
     }
 
