@@ -43,7 +43,7 @@
     <string name="clear_global_cache_warning">Android will try to free storage by trimming app caches globally. It does not erase app data, accounts, or saved games, but some apps may take longer to open while rebuilding their caches. The system decides how much it can trim; clearing every cache is not guaranteed. Root or an authorized ADB session is required.</string>
     <string name="clear_cache_action">CLEAR CACHE</string>
     <string name="global_cache_starting">Asking Android to trim caches globally…</string>
-    <string name="global_cache_needs_adb">Connect ADB from Pavo's main screen or enable Root mode to clear the global cache.</string>
+    <string name="global_cache_needs_adb">Connect ADB from Pavo\'s main screen or enable Root mode to clear the global cache.</string>
     <string name="global_cache_failed">Android rejected the global cache request or the command is unavailable. No cleanup was confirmed.</string>
     <string name="global_cache_requested">Android accepted the global cache trim request. The system decides how much storage to free; app data was not erased.</string>
 </resources>
