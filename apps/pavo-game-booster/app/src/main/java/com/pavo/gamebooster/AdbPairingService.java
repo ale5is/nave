@@ -497,9 +497,10 @@ public final class AdbPairingService extends Service {
                 if (destroyed) return;
                 connecting = false;
                 if (result != null) {
-                    // A live NSD callback may have supplied a newer port while
-                    // this socket attempt was in flight. Never discard that
-                    // newer endpoint because an older snapshot was refused.
+                    // A service-lost event followed by a fresh one-shot NSD
+                    // resolution may have supplied a newer endpoint while
+                    // this socket attempt was in flight. Never discard it
+                    // because an older snapshot was refused.
                     if (connectPort != port || !Objects.equals(connectServiceKey, serviceKey)) {
                         status = "El anuncio ADB cambió durante la conexión; probando el endpoint actualizado…";
                         update(false);
