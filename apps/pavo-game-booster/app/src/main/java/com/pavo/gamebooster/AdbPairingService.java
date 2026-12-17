@@ -313,8 +313,12 @@ public final class AdbPairingService extends Service {
             boolean unregisterRequested = unregisterInfoCallback(forConnect);
             // Live NSD callbacks report onServiceInfoCallbackUnregistered;
             // wait for that acknowledgement before scheduling another one.
-            if (!supportsLiveServiceInfo() || callback == null || !unregisterRequested) {
+            if (!supportsLiveServiceInfo() || callback == null) {
                 handleResolveFailure(candidate, forConnect, active, candidateKey, candidateGeneration, resolutionToken);
+            } else if (!unregisterRequested) {
+                restoreInfoCallback(forConnect, callback);
+                scheduleInfoCallbackUnregisterRetry(candidate, forConnect, active, candidateKey,
+                        candidateGeneration, resolutionToken, callback, 1);
             }
         }, 10000);
         try {
@@ -347,7 +351,8 @@ public final class AdbPairingService extends Service {
                                     if (!unregisterRequested) {
                                         if (forConnect) connectInfoCallback = this; else pairingInfoCallback = this;
                                         abandoned = false;
-                                        advanceAfterUnregister = false;
+                                        scheduleInfoCallbackUnregisterRetry(candidate, forConnect, active,
+                                                candidateKey, candidateGeneration, 0, this, 1);
                                     }
                                 }
                             }
@@ -595,6 +600,34 @@ public final class AdbPairingService extends Service {
             Log.w(TAG, "Could not unregister NSD service-info callback", error);
             return false;
         }
+    }
+
+    private void restoreInfoCallback(boolean forConnect, Object callback) {
+        if (forConnect) connectInfoCallback = callback; else pairingInfoCallback = callback;
+    }
+
+    /** Retry unregistering the same live callback; never register a duplicate while it is active. */
+    private void scheduleInfoCallbackUnregisterRetry(NsdServiceInfo candidate, boolean forConnect,
+                                                     NsdManager.DiscoveryListener active, String key,
+                                                     int generation, int resolutionToken,
+                                                     Object callback, int attempts) {
+        int retryToken = ++nextResolveRetryToken;
+        resolveRetryTokens.put(key, retryToken);
+        long retryDelayMs = Math.min(15000L, 1200L << (Math.min(5, attempts) - 1));
+        main.postDelayed(() -> {
+            Integer activeRetry = resolveRetryTokens.get(key);
+            int activeResolution = forConnect ? connectResolutionToken : pairingResolutionToken;
+            Object currentCallback = forConnect ? connectInfoCallback : pairingInfoCallback;
+            if (!isCurrent(active, forConnect) || !isCandidateCurrent(key, generation,
+                    forConnect ? connectSeen : pairingSeen)
+                    || activeRetry == null || activeRetry != retryToken
+                    || activeResolution != resolutionToken || currentCallback != callback) return;
+            resolveRetryTokens.remove(key);
+            if (unregisterInfoCallback(forConnect)) return;
+            restoreInfoCallback(forConnect, callback);
+            scheduleInfoCallbackUnregisterRetry(candidate, forConnect, active, key, generation,
+                    resolutionToken, callback, Math.min(5, attempts + 1));
+        }, retryDelayMs);
     }
 
     private void pair(String code) {
