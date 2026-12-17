@@ -92,7 +92,7 @@ public final class MainActivity extends Activity {
         root.addView(title);
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("Prueba la autenticación RSA con el ADB del propio televisor.");
+        subtitle.setText("Una autenticación ADB; diagnóstico completo y pruebas reversibles de pantalla.");
         subtitle.setTextSize(15);
         subtitle.setPadding(0, dp(6), 0, dp(10));
         root.addView(subtitle);
@@ -113,7 +113,7 @@ public final class MainActivity extends Activity {
         root.addView(row);
 
         authButton = new Button(this);
-        authButton.setText("Ejecutar diagnóstico integral");
+        authButton.setText("Ejecutar diagnóstico integral (una conexión)");
         root.addView(authButton, new LinearLayout.LayoutParams(-1, dp(56)));
 
         shellTestButton = new Button(this);
@@ -189,7 +189,7 @@ public final class MainActivity extends Activity {
             if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 ensureLogFile();
                 append("Permiso concedido. El informe se guardará en Descargas.");
-                append("Pulsa otra vez «Autenticar ADB local» para iniciar la prueba.");
+                append("Pulsa otra vez «Ejecutar diagnóstico integral» para iniciar la prueba.");
             } else {
                 append("Permiso de almacenamiento denegado. La prueba RSA no se inicia porque solicitaste guardar el log en Descargas.");
             }
@@ -260,26 +260,16 @@ public final class MainActivity extends Activity {
             "settings get system accelerometer_rotation"
         };
         try {
-            append("--- SESIÓN 1: autenticación y capacidades ---");
+            append("--- UNA CONEXIÓN: autenticación, consultas y pruebas reversibles ---");
             runAuthenticatedSession(port, commands);
-            append("--- SESIÓN 2: reconexión y estabilidad ---");
-            runAuthenticatedSession(port, new String[] {
-                "getprop ro.product.model",
-                "getprop ro.build.version.sdk",
-                "id"
-            });
-            append("--- SESIÓN 3: reconexión final ---");
-            runAuthenticatedSession(port, new String[] {
-                "getprop ro.product.model"
-            });
-            append("RESULTADO GLOBAL: diagnóstico integral completado.");
+            append("RESULTADO GLOBAL: diagnóstico integral completado en una sola conexión TCP y una sola autenticación ADB.");
             append("Nota: ADB autenticado no implica root. La salida de id determina el usuario efectivo.");
-            append("Nota: wm size/density se consultaron sin cambiar sus valores.");
+            append("Nota: las pruebas temporales de tamaño y densidad restauran los valores previos y verifican la restauración.");
         } catch (Exception e) {
             append("DIAGNÓSTICO INTERRUMPIDO: " + e.getClass().getSimpleName() + ": " + e.getMessage());
-            append("Las consultas posteriores no se ejecutaron.");
+            append("Se intentó restaurar el tamaño y la densidad originales si alguna prueba de pantalla había comenzado.");
         } finally {
-            append("Fin del diagnóstico integral. No se ejecutaron operaciones de escritura.");
+            append("Fin del diagnóstico integral. Revisa el resultado de restauración de pantalla antes de cerrar.");
             persistReport();
         }
     }
@@ -287,7 +277,7 @@ public final class MainActivity extends Activity {
     private void runAuthenticatedSession(int port, String[] commands) throws Exception {
         try (Socket socket = new Socket()) {
             socket.connect(new InetSocketAddress("127.0.0.1", port), 2500);
-            socket.setSoTimeout(5000);
+            socket.setSoTimeout(10000);
             DataInputStream in = new DataInputStream(socket.getInputStream());
             OutputStream out = socket.getOutputStream();
             append("TCP conectado.");
@@ -308,8 +298,8 @@ public final class MainActivity extends Activity {
                 sendPacket(out, ADB_AUTH, AUTH_PUBLIC_KEY, 0,
                         encodeAdbPublicKey((RSAPublicKey) pair.getPublic()));
                 append("AUTH_PUBLIC_KEY enviado. Acepta el diálogo del TV si aparece.");
-                socket.setSoTimeout(30000);
-                long deadline = System.currentTimeMillis() + 30000;
+                socket.setSoTimeout(60000);
+                long deadline = System.currentTimeMillis() + 60000;
                 boolean connected = false;
                 while (System.currentTimeMillis() < deadline) {
                     p = readPacket(in);
@@ -326,14 +316,110 @@ public final class MainActivity extends Activity {
             append("CNXN confirmado: sesión ADB autenticada.");
             socket.setSoTimeout(10000);
             int localId = 1;
+            String initialSize = "";
+            String initialDensity = "";
             for (String command : commands) {
                 append("");
                 append("$ " + command);
                 String result = runReadOnlyShellCommand(in, out, command, localId++);
                 append(result.isEmpty() ? "<sin salida>" : result);
+                if ("wm size".equals(command)) initialSize = result;
+                if ("wm density".equals(command)) initialDensity = result;
             }
-            append("Sesión cerrada; transporte liberado.");
+            runReversibleDisplayTests(in, out, localId, initialSize, initialDensity);
+            append("Sesión ADB única cerrada; transporte liberado.");
         }
+    }
+
+    private void runReversibleDisplayTests(DataInputStream in, OutputStream out, int firstLocalId,
+                                           String initialSize, String initialDensity) throws Exception {
+        append("");
+        append("--- PRUEBA REVERSIBLE DE RESOLUCIÓN ---");
+        String currentSize = firstDimension(initialSize, "Override size: ", "Physical size: ");
+        if (currentSize == null) {
+            append("NO PROBADA: no se pudo identificar el tamaño actual; no se modifica.");
+        } else {
+            String[] dimensions = currentSize.split("x");
+            int width = Integer.parseInt(dimensions[0]);
+            int height = Integer.parseInt(dimensions[1]);
+            int testWidth = width > 320 ? width - 2 : width + 2;
+            String testSize = testWidth + "x" + height;
+            String restoreSize = initialSize.contains("Override size:")
+                    ? "wm size " + firstDimension(initialSize, "Override size: ", "Physical size: ")
+                    : "wm size reset";
+            String trapSize = restoreSize.replace("'", "");
+            String sizeScript = "trap '" + trapSize + "' 0; " +
+                    "echo PAVO_SIZE_TEST_BEGIN; wm size " + testSize + "; wm size; " +
+                    "echo PAVO_SIZE_RESTORE_BEGIN; " + restoreSize + "; trap - 0; wm size";
+            try {
+                String result = runReadOnlyShellCommand(in, out, sizeScript, firstLocalId++);
+                append(result);
+                String restored = result.substring(Math.max(0, result.lastIndexOf("PAVO_SIZE_RESTORE_BEGIN")));
+                boolean restoredOk = initialSize.contains("Override size:")
+                        ? restored.contains("Override size: " + currentSize)
+                        : !restored.contains("Override size:");
+                boolean appliedOk = result.contains("Override size: " + testSize);
+                append("Aplicación temporal: " + (appliedOk ? "confirmada" : "no confirmada") + ".");
+                append("Restauración tamaño original: " + (restoredOk ? "VERIFICADA" : "NO VERIFICADA") + ".");
+                if (!restoredOk) {
+                    String retry = runReadOnlyShellCommand(in, out, restoreSize, firstLocalId++);
+                    append("Reintento de restauración de tamaño: " + retry);
+                }
+            } catch (Exception e) {
+                append("Error en prueba de resolución: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+                String retry = runReadOnlyShellCommand(in, out, restoreSize, firstLocalId++);
+                append("Restauración de emergencia de tamaño: " + retry);
+            }
+        }
+
+        append("");
+        append("--- PRUEBA REVERSIBLE DE DENSIDAD ---");
+        String currentDensity = firstDimension(initialDensity, "Override density: ", "Physical density: ");
+        if (currentDensity == null) {
+            append("NO PROBADA: no se pudo identificar la densidad actual; no se modifica.");
+        } else {
+            int density = Integer.parseInt(currentDensity);
+            int testDensity = density > 72 ? density - 1 : density + 1;
+            String restoreDensity = initialDensity.contains("Override density:")
+                    ? "wm density " + firstDimension(initialDensity, "Override density: ", "Physical density: ")
+                    : "wm density reset";
+            String densityScript = "trap '" + restoreDensity + "' 0; " +
+                    "echo PAVO_DENSITY_TEST_BEGIN; wm density " + testDensity + "; wm density; " +
+                    "echo PAVO_DENSITY_RESTORE_BEGIN; " + restoreDensity + "; trap - 0; wm density";
+            try {
+                String result = runReadOnlyShellCommand(in, out, densityScript, firstLocalId++);
+                append(result);
+                String restored = result.substring(Math.max(0, result.lastIndexOf("PAVO_DENSITY_RESTORE_BEGIN")));
+                boolean restoredOk = initialDensity.contains("Override density:")
+                        ? restored.contains("Override density: " + currentDensity)
+                        : !restored.contains("Override density:");
+                boolean appliedOk = result.contains("Override density: " + testDensity);
+                append("Aplicación temporal: " + (appliedOk ? "confirmada" : "no confirmada") + ".");
+                append("Restauración densidad original: " + (restoredOk ? "VERIFICADA" : "NO VERIFICADA") + ".");
+                if (!restoredOk) {
+                    String retry = runReadOnlyShellCommand(in, out, restoreDensity, firstLocalId++);
+                    append("Reintento de restauración de densidad: " + retry);
+                }
+            } catch (Exception e) {
+                append("Error en prueba de densidad: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+                String retry = runReadOnlyShellCommand(in, out, restoreDensity, firstLocalId++);
+                append("Restauración de emergencia de densidad: " + retry);
+            }
+        }
+    }
+
+    private String firstDimension(String output, String preferred, String fallback) {
+        String value = extractLineValue(output, preferred);
+        if (value == null) value = extractLineValue(output, fallback);
+        return value;
+    }
+
+    private String extractLineValue(String output, String prefix) {
+        for (String line : output.split("\\r?\\n")) {
+            String trimmed = line.trim();
+            if (trimmed.startsWith(prefix)) return trimmed.substring(prefix.length()).trim();
+        }
+        return null;
     }
 
     private String runReadOnlyShellCommand(DataInputStream in, OutputStream out,
