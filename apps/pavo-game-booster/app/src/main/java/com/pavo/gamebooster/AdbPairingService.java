@@ -19,13 +19,10 @@ import android.os.Looper;
 import android.os.ext.SdkExtensions;
 import android.content.pm.ServiceInfo;
 import android.util.Log;
-import java.io.IOException;
 import java.net.InetAddress;
 import java.net.Inet4Address;
 import java.net.Inet6Address;
-import java.net.InetSocketAddress;
 import java.net.NetworkInterface;
-import java.net.ServerSocket;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -34,6 +31,7 @@ import java.util.HashSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /** Handles Pavo's own notification-based wireless ADB pairing flow. */
@@ -311,14 +309,20 @@ public final class AdbPairingService extends Service {
             int activeToken = forConnect ? connectResolutionToken : pairingResolutionToken;
             boolean stillResolving = forConnect ? connectResolving : resolving;
             if (activeToken != resolutionToken || !stillResolving) return;
-            unregisterInfoCallback(forConnect);
-            handleResolveFailure(candidate, forConnect, active, candidateKey, candidateGeneration, resolutionToken);
+            Object callback = forConnect ? connectInfoCallback : pairingInfoCallback;
+            boolean unregisterRequested = unregisterInfoCallback(forConnect);
+            // Live NSD callbacks report onServiceInfoCallbackUnregistered;
+            // wait for that acknowledgement before scheduling another one.
+            if (!supportsLiveServiceInfo() || callback == null || !unregisterRequested) {
+                handleResolveFailure(candidate, forConnect, active, candidateKey, candidateGeneration, resolutionToken);
+            }
         }, 10000);
         try {
             if (supportsLiveServiceInfo()) {
                 NsdManager.ServiceInfoCallback callback = new NsdManager.ServiceInfoCallback() {
                     private boolean resolvedOnce;
                     private boolean abandoned;
+                    private boolean retryAfterUnregister;
                     @Override public void onServiceUpdated(NsdServiceInfo info) {
                         if (abandoned) return;
                         if (!isCurrent(active, forConnect)
@@ -328,9 +332,16 @@ public final class AdbPairingService extends Service {
                             if ((forConnect ? connectResolutionToken : pairingResolutionToken) != resolutionToken) return;
                             resolvedOnce = true;
                             if (!handleResolvedCandidate(candidate, forConnect, active, candidateKey, candidateGeneration, resolutionToken, info)) {
+                                retryAfterUnregister = isCandidateCurrent(candidateKey, candidateGeneration,
+                                        forConnect ? connectSeen : pairingSeen);
                                 abandoned = true;
-                                clearInfoCallbackIfSame(forConnect, this);
-                                try { nsd.unregisterServiceInfoCallback(this); } catch (Throwable ignored) {}
+                                boolean unregisterRequested = unregisterInfoCallback(forConnect);
+                                if (!unregisterRequested && retryAfterUnregister) {
+                                    retryAfterUnregister = false;
+                                    scheduleResolveRetry(candidate, forConnect, active, candidateKey, candidateGeneration,
+                                            forConnect ? connectSeen : pairingSeen,
+                                            forConnect ? connectQueue : pairingQueue);
+                                }
                             }
                         } else {
                             handleUpdatedCandidate(candidateKey, forConnect, active, candidateGeneration, info);
@@ -345,6 +356,12 @@ public final class AdbPairingService extends Service {
                         clearInfoCallbackIfSame(forConnect, this);
                         if (!resolvedOnce) {
                             handleResolveFailure(candidate, forConnect, active, candidateKey, candidateGeneration, resolutionToken);
+                        } else if (retryAfterUnregister && isCurrent(active, forConnect)
+                                && isCandidateCurrent(candidateKey, candidateGeneration,
+                                    forConnect ? connectSeen : pairingSeen)) {
+                            scheduleResolveRetry(candidate, forConnect, active, candidateKey, candidateGeneration,
+                                    forConnect ? connectSeen : pairingSeen,
+                                    forConnect ? connectQueue : pairingQueue);
                         } else if (!abandoned && isCurrent(active, forConnect)
                                 && isCandidateCurrent(candidateKey, candidateGeneration,
                                     forConnect ? connectSeen : pairingSeen)) {
@@ -377,8 +394,11 @@ public final class AdbPairingService extends Service {
                 });
             }
         } catch (Throwable error) {
-            unregisterInfoCallback(forConnect);
-            handleResolveFailure(candidate, forConnect, active, candidateKey, candidateGeneration, resolutionToken);
+            Object callback = forConnect ? connectInfoCallback : pairingInfoCallback;
+            boolean unregisterRequested = unregisterInfoCallback(forConnect);
+            if (!supportsLiveServiceInfo() || callback == null || !unregisterRequested) {
+                handleResolveFailure(candidate, forConnect, active, candidateKey, candidateGeneration, resolutionToken);
+            }
         }
     }
 
@@ -420,15 +440,17 @@ public final class AdbPairingService extends Service {
         if (forConnect) connectResolvingKey = null; else pairingResolvingKey = null;
         Set<String> seen = forConnect ? connectSeen : pairingSeen;
         if (!isCandidateCurrent(key, generation, seen)) {
-            resolveNext(forConnect, active);
+            if (!supportsLiveServiceInfo()) resolveNext(forConnect, active);
             return false;
         }
         int port = info.getPort();
         List<String> hosts = adbLoopbackHosts(info, port);
         if (hosts.isEmpty() || port < 1 || port > 65535) {
-            resolveNext(forConnect, active);
-            scheduleResolveRetry(candidate, forConnect, active, key, generation, seen,
-                    forConnect ? connectQueue : pairingQueue);
+            if (!supportsLiveServiceInfo()) {
+                resolveNext(forConnect, active);
+                scheduleResolveRetry(candidate, forConnect, active, key, generation, seen,
+                        forConnect ? connectQueue : pairingQueue);
+            }
             return false;
         }
         resolveRetryTokens.remove(key);
@@ -458,8 +480,17 @@ public final class AdbPairingService extends Service {
             } else if (!forConnect && key.equals(pairingServiceKey)) {
                 pairingHosts.clear(); pairingPort = 0; pairingServiceKey = null;
             }
+            if (supportsLiveServiceInfo()) {
+                scheduleUpdatedProbeRetry(info, forConnect, active, key, generation);
+            } else {
+                scheduleResolveRetry(info, forConnect, active, key, generation,
+                        forConnect ? connectSeen : pairingSeen,
+                        forConnect ? connectQueue : pairingQueue);
+            }
             return;
         }
+        resolveRetryTokens.remove(key);
+        resolveRetryCounts.remove(key);
         if (forConnect) {
             connectHosts = hosts;
             connectPort = port;
@@ -482,20 +513,14 @@ public final class AdbPairingService extends Service {
                                       NsdManager.DiscoveryListener active, String key, int generation,
                                       Set<String> seen, ArrayDeque<NsdServiceInfo> pending) {
         if (!isCandidateCurrent(key, generation, seen)) return;
-        int attempts = resolveRetryCounts.getOrDefault(key, 0) + 1;
-        if (attempts > 3) {
-            resolveRetryTokens.remove(key);
-            resolveRetryCounts.remove(key);
-            seen.remove(key);
-            candidateGenerations.remove(key);
-            status = "Un anuncio mDNS no pudo resolverse tras varios intentos; Pavo seguirá buscando otros. Si no aparece, pulsa de nuevo el emparejamiento automático o usa el modo manual.";
-            update(!pairedThisSession);
-            resolveNext(forConnect, active);
-            return;
-        }
+        // Keep retrying this still-advertised local service with capped
+        // backoff. ADB can restart its listener without changing the mDNS
+        // instance, so dropping the candidate after three probes strands it.
+        int attempts = Math.min(5, resolveRetryCounts.getOrDefault(key, 0) + 1);
         resolveRetryCounts.put(key, attempts);
         int retryToken = ++nextResolveRetryToken;
         resolveRetryTokens.put(key, retryToken);
+        long retryDelayMs = Math.min(15000L, 1200L << (attempts - 1));
         main.postDelayed(() -> {
             Integer activeToken = resolveRetryTokens.get(key);
             if (!isCurrent(active, forConnect) || !isCandidateCurrent(key, generation, seen)
@@ -503,7 +528,27 @@ public final class AdbPairingService extends Service {
             resolveRetryTokens.remove(key);
             pending.add(candidate);
             resolveNext(forConnect, active);
-        }, 1200);
+        }, retryDelayMs);
+    }
+
+    /** Re-probe a live NSD snapshot without registering a second callback. */
+    private void scheduleUpdatedProbeRetry(NsdServiceInfo info, boolean forConnect,
+                                           NsdManager.DiscoveryListener active, String key,
+                                           int generation) {
+        Set<String> seen = forConnect ? connectSeen : pairingSeen;
+        if (!isCurrent(active, forConnect) || !isCandidateCurrent(key, generation, seen)) return;
+        int attempts = Math.min(5, resolveRetryCounts.getOrDefault(key, 0) + 1);
+        resolveRetryCounts.put(key, attempts);
+        int retryToken = ++nextResolveRetryToken;
+        resolveRetryTokens.put(key, retryToken);
+        long retryDelayMs = Math.min(15000L, 1200L << (attempts - 1));
+        main.postDelayed(() -> {
+            Integer activeToken = resolveRetryTokens.get(key);
+            if (!isCurrent(active, forConnect) || !isCandidateCurrent(key, generation, seen)
+                    || activeToken == null || activeToken != retryToken) return;
+            resolveRetryTokens.remove(key);
+            handleUpdatedCandidate(key, forConnect, active, generation, info);
+        }, retryDelayMs);
     }
 
     private boolean acquireMulticastLock() {
@@ -525,11 +570,16 @@ public final class AdbPairingService extends Service {
         if (lock != null) { try { if (lock.isHeld()) lock.release(); } catch (Throwable ignored) {} }
     }
 
-    private void unregisterInfoCallback(boolean forConnect) {
+    private boolean unregisterInfoCallback(boolean forConnect) {
         Object callback = forConnect ? connectInfoCallback : pairingInfoCallback;
         if (forConnect) connectInfoCallback = null; else pairingInfoCallback = null;
-        if (callback != null && nsd != null) {
-            try { nsd.unregisterServiceInfoCallback((NsdManager.ServiceInfoCallback) callback); } catch (Throwable ignored) {}
+        if (callback == null || nsd == null) return false;
+        try {
+            nsd.unregisterServiceInfoCallback((NsdManager.ServiceInfoCallback) callback);
+            return true;
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not unregister NSD service-info callback", error);
+            return false;
         }
     }
 
@@ -587,6 +637,7 @@ public final class AdbPairingService extends Service {
         update(false);
         final List<String> hosts = new ArrayList<>(connectHosts);
         final int port = connectPort;
+        final String serviceKey = connectServiceKey;
         new Thread(() -> {
             String error = "No se encontró una dirección local válida para conectar.";
             String failedHost = hosts.get(0);
@@ -601,6 +652,15 @@ public final class AdbPairingService extends Service {
                 if (destroyed) return;
                 connecting = false;
                 if (result != null) {
+                    // A live NSD callback may have supplied a newer port while
+                    // this socket attempt was in flight. Never discard that
+                    // newer endpoint because an older snapshot was refused.
+                    if (connectPort != port || !Objects.equals(connectServiceKey, serviceKey)) {
+                        status = "El anuncio ADB cambió durante la conexión; probando el endpoint actualizado…";
+                        update(false);
+                        if (!connectHosts.isEmpty() && connectPort > 0) connect();
+                        return;
+                    }
                     status = "Emparejado, pero no se pudo conectar a " + endpointHost + ":" + port
                             + ": " + result + ". Pavo volverá a descubrir el puerto ADB.";
                     update(!pairedThisSession);
@@ -669,7 +729,7 @@ public final class AdbPairingService extends Service {
                     + " type=" + info.getServiceType() + " port=" + port);
             return Collections.emptyList();
         }
-        boolean occupied = isLoopbackPortOccupied(port);
+        boolean occupied = AdbEndpointProbe.isLoopbackPortOccupied(port);
         Log.i(TAG, "mDNS service=" + info.getServiceName() + " type=" + info.getServiceType()
                 + " port=" + port + " localHosts=" + advertisedLocalHosts
                 + " loopbackListening=" + occupied);
@@ -677,16 +737,6 @@ public final class AdbPairingService extends Service {
         List<String> loopback = new ArrayList<>(1);
         loopback.add("127.0.0.1");
         return loopback;
-    }
-
-    /** Same port-availability probe used by Shizuku's AdbMdns. */
-    private boolean isLoopbackPortOccupied(int port) {
-        try (ServerSocket probe = new ServerSocket()) {
-            probe.bind(new InetSocketAddress("127.0.0.1", port), 1);
-            return false;
-        } catch (IOException occupied) {
-            return true;
-        }
     }
 
     private int addressRank(InetAddress address) {

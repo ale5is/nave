@@ -128,6 +128,10 @@ public class AdbSetupActivity extends Activity {
         final int port;
         try { port = Integer.parseInt(pairingPort.getText().toString().trim()); }
         catch (Exception error) { status.setText("Introduce el puerto de emparejamiento que muestra Android."); return; }
+        if (!AdbEndpointProbe.isLoopbackPortOccupied(port)) {
+            status.setText("El puerto " + port + " no está escuchando en 127.0.0.1. Comprueba que Depuración inalámbrica siga activa y que sea el puerto de emparejamiento.");
+            return;
+        }
         String code = pairingCode.getText().toString().trim();
         setBusy(true, "Emparejando con el servicio ADB de Android…");
         new Thread(() -> {
@@ -202,6 +206,10 @@ public class AdbSetupActivity extends Activity {
         final int port;
         try { port = Integer.parseInt(sessionPort.getText().toString().trim()); }
         catch (Exception error) { status.setText("Introduce el puerto de conexión de Depuración inalámbrica."); return; }
+        if (!AdbEndpointProbe.isLoopbackPortOccupied(port)) {
+            status.setText("El puerto " + port + " no está escuchando en 127.0.0.1. Comprueba que Depuración inalámbrica siga activa y que sea el puerto de conexión.");
+            return;
+        }
         setBusy(true, "Conectando y verificando UID shell 2000…");
         new Thread(() -> {
             String error = AdbCompat.connect(this, port);
