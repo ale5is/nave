@@ -6,7 +6,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 
-/** Keeps wireless ADB alive while Pavo is in use or its FPS overlay is active. */
+/** Keeps wireless ADB alive across screen changes and while the FPS overlay is active. */
 public final class PavoApplication extends Application implements Application.ActivityLifecycleCallbacks {
     private final Handler main = new Handler(Looper.getMainLooper());
     private int startedActivities;
