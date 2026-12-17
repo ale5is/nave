@@ -6,15 +6,16 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 
-/** Keeps wireless ADB alive across screen changes and while the FPS overlay is active. */
+/** Keeps wireless ADB alive across Pavo screens and while the FPS overlay is active. */
 public final class PavoApplication extends Application implements Application.ActivityLifecycleCallbacks {
     private final Handler main = new Handler(Looper.getMainLooper());
     private int startedActivities;
-    // Activity stop/start callbacks can briefly report zero while moving between
-    // Pavo screens. Only TRIM_MEMORY_UI_HIDDEN marks the whole app as backgrounded.
-    private boolean appUiHidden;
+
     private final Runnable disconnectIfUnused = () -> {
-        if (startedActivities != 0 || !appUiHidden) return;
+        // A new Pavo screen cancels this check in onActivityStarted(). Do not use
+        // TRIM_MEMORY_UI_HIDDEN here: it can be reported around window transitions
+        // and is not a reliable signal that the user minimized the whole app.
+        if (startedActivities != 0) return;
         boolean overlayRunning = getSharedPreferences("pavo_overlay", MODE_PRIVATE)
                 .getBoolean("running", false);
         boolean reconnectReturningToApp = getSharedPreferences("pavo_adb_pairing", MODE_PRIVATE)
@@ -31,7 +32,6 @@ public final class PavoApplication extends Application implements Application.Ac
 
     @Override public void onActivityStarted(Activity activity) {
         startedActivities++;
-        appUiHidden = false;
         main.removeCallbacks(disconnectIfUnused);
     }
 
@@ -40,18 +40,11 @@ public final class PavoApplication extends Application implements Application.Ac
         if (startedActivities == 0) scheduleDisconnectCheck();
     }
 
-    @Override public void onTrimMemory(int level) {
-        super.onTrimMemory(level);
-        if (level >= TRIM_MEMORY_UI_HIDDEN) {
-            appUiHidden = true;
-            if (startedActivities == 0) scheduleDisconnectCheck();
-        }
-    }
-
     private void scheduleDisconnectCheck() {
-        // Debounce lifecycle callbacks; a screen transition is not an app exit.
+        // Allow Activity transitions to finish before treating zero started
+        // activities as leaving/minimizing Pavo.
         main.removeCallbacks(disconnectIfUnused);
-        main.postDelayed(disconnectIfUnused, 900);
+        main.postDelayed(disconnectIfUnused, 1800);
     }
 
     @Override public void onActivityCreated(Activity activity, Bundle state) {}
