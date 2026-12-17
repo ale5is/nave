@@ -1,5 +1,5 @@
 name: Pavo Game Booster Android CI
-run-name: Pavo Game Booster · \${{ github.ref_name }} · #\${{ github.run_number }}
+run-name: Pavo Game Booster · ${{ github.ref_name }} · #${{ github.run_number }}
 
 on:
   push:
@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pavo-game-booster-\${{ github.ref_name }}
+  group: pavo-game-booster-${{ github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -45,7 +45,7 @@ jobs:
 
       - name: Configure persistent APK signing
         env:
-          PAVO_SIGNING_KEYSTORE_BASE64: \${{ secrets.PAVO_SIGNING_KEYSTORE_BASE64 }}
+          PAVO_SIGNING_KEYSTORE_BASE64: ${{ secrets.PAVO_SIGNING_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
           if [ -z "$PAVO_SIGNING_KEYSTORE_BASE64" ]; then
@@ -100,7 +100,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: pavogamebooster-\${{ github.sha }}
+          name: pavogamebooster-${{ github.sha }}
           path: apps/pavogamebooster.apk
           if-no-files-found: error
           retention-days: 30
