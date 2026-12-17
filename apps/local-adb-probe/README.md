@@ -1,41 +1,34 @@
-# Pavo Local ADB Probe 3.0
+# Pavo Local ADB Integral Diagnostic 4.0
 
-Standalone diagnostic APK for testing the Android device's own ADB daemon through loopback.
+Standalone Android 5.0+ diagnostic for determining what the TV's own ADB daemon permits to an app running on that same TV.
 
-## What it tests
+## One-button diagnostic
 
-- Runs on Android 5.0 / API 21 and newer.
-- Connects only to `127.0.0.1` on the selected port (default 5555).
-- Sends the ADB CNXN greeting, handles AUTH_TOKEN, signs the token with a persistent app-generated RSA-2048 identity, and sends the ADB public key if the signature is not yet authorized.
-- Waits for the daemon's CNXN response, which confirms successful ADB authentication.
-- Keeps the RSA keypair in the app-private files directory; it is not exported.
-- Writes the diagnostic transcript to `Download/Pavo-Local-ADB-<timestamp>.txt`. On Android 6+ it asks for storage permission; on Android 5 the install-time permission applies.
-- Includes a scan-only button, copy-report button, and a separate read-only shell test button.
-- The shell test authenticates again and opens one ADB stream for the fixed command `getprop ro.product.model`; it reads at most 4 KiB, records the output, and closes the stream. It performs no writes or other commands.
+The app connects only to `127.0.0.1` on the selected port (default 5555). A single **Ejecutar diagnóstico integral** action performs:
 
-## TV test steps
+1. TCP connection and ADB CNXN greeting.
+2. ADB AUTH_TOKEN challenge, SHA1withRSA signature, and public-key authorization when needed. The RSA-2048 identity persists in app-private storage.
+3. ADB CNXN/session confirmation.
+4. Read-only shell queries for model, product/device, manufacturer, Android release/API, build fingerprint/type, security/debug properties, ADB TCP properties, effective shell identity (`id`), command availability, current `wm size`, current `wm density`, and rotation settings.
+5. Two additional authenticated connections to check key persistence, reconnection, and repeated model/identity queries.
+6. A complete transcript saved as `Download/Pavo-Local-ADB-<timestamp>.txt`, with copy-to-clipboard fallback.
 
-1. Install and open the APK on the TV.
-2. Press **Autenticar ADB local**.
-3. If Android displays an ADB authorization prompt, review it and accept the Pavo test key.
-4. Wait for `CNXN RECIBIDO` / `AUTENTICACIÓN ADB COMPLETADA`.
-5. Send the text file from the TV's Downloads folder.
+The app supports Android 5.0 / API 21 and newer. On Android 6+ it requests storage permission to save the report.
 
-## Safety and limitations
+## Safety boundaries
 
-The authentication-only button tests transport authentication and does not open a shell. The separate **Consultar modelo por ADB** button opens one shell stream for the fixed read-only command `getprop ro.product.model`, captures its output, and closes the stream. It does not accept arbitrary commands, change system properties, enable TCP mode, or restart `adbd`. A public key is sent only after the daemon has challenged the client. The private key remains inside this app's private storage.
+Every shell command is fixed in the app and read-only. The diagnostic does **not** run arbitrary user input, use `wm size <value>`, use `wm density <value>`, write settings, change properties, enable TCP ADB, restart `adbd`, or attempt root escalation. The private RSA key is never exported.
 
-A successful CNXN proves that an app on the TV can authenticate to its own local ADB daemon. A successful read-only model query additionally proves that an authenticated shell stream can be opened and used. It does not prove root access or that a Shizuku-compatible service can be launched.
+ADB authentication, shell availability, and effective privileges are reported separately. A successful ADB session does not imply root. The reported current resolution/density and `id` are observational only; this diagnostic does not attempt privileged write operations.
+
+## Run on the TV
+
+1. Install and open the APK.
+2. Leave the port at 5555 unless the earlier port scan established another local ADB port.
+3. Press **Ejecutar diagnóstico integral** once.
+4. If the TV shows an ADB authorization prompt, accept the Pavo diagnostic key.
+5. Wait for all three sessions to finish, then share the report from Downloads or use **Copiar informe**.
 
 ## Build
 
-From this directory:
-
-```bash
-gradle --no-daemon assembleDebug
-```
-
-APK: `app/build/outputs/apk/debug/app-debug.apk`
-
-
-Version 3.0 is built by the isolated `local-adb-loopback-probe.yml` workflow; it does not change or build the production app.
+Built only by `.github/workflows/local-adb-loopback-probe.yml`; this workflow does not build or modify the production Pavo Game Booster app.
