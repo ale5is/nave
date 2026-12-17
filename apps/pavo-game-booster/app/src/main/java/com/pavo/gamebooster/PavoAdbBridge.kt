@@ -2,6 +2,7 @@ package com.pavo.gamebooster
 
 import android.content.Context
 import android.os.Build
+import android.util.Log
 import com.flyfishxu.kadb.Kadb
 import com.flyfishxu.kadb.cert.KadbCert
 import kotlinx.coroutines.runBlocking
@@ -12,6 +13,7 @@ import java.io.File
  * Commands run directly through adbd as UID 2000; no Shizuku manager/server app is needed.
  */
 object PavoAdbBridge {
+    private const val TAG = "PavoAdbBridge"
     private const val LOOPBACK = "127.0.0.1"
     private const val IDENTITY_DIR = "adb-identity"
     private const val CERT_FILE = "adb-cert.pem"
@@ -68,6 +70,7 @@ object PavoAdbBridge {
                     persistIdentity(context)
                     generatedIdentity = true
                 }
+                Log.i(TAG, "Pairing with local Wireless ADB endpoint 127.0.0.1:$pairingPort")
                 runBlocking { Kadb.pair(host, pairingPort, code, "Pavo Game Booster") }
             }
             context.applicationContext.getSharedPreferences(PAIRING_PREFS, Context.MODE_PRIVATE)
@@ -75,6 +78,7 @@ object PavoAdbBridge {
             null
         } catch (error: Throwable) {
             if (generatedIdentity) synchronized(lock) { deleteIdentity(context) }
+            Log.e(TAG, "Wireless ADB pairing failed at $host:$pairingPort", error)
             error.message ?: error.javaClass.simpleName
         }
     }
@@ -92,6 +96,7 @@ object PavoAdbBridge {
             synchronized(lock) {
                 restoreIdentity(context)
                 if (!identityFilesExist(context)) throw IllegalStateException("Primero empareja Pavo desde Depuración inalámbrica.")
+                Log.i(TAG, "Connecting to local Wireless ADB endpoint $host:$sessionPort")
                 val candidate = Kadb.create(host, sessionPort, 5000, 12000)
                 try {
                     val identity = candidate.shell("id -u")
@@ -110,6 +115,7 @@ object PavoAdbBridge {
             }
             null
         } catch (error: Throwable) {
+            Log.e(TAG, "Wireless ADB connection failed at $host:$sessionPort", error)
             error.message ?: error.javaClass.simpleName
         }
     }

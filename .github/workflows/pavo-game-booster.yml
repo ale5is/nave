@@ -14,11 +14,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: pavo-game-booster-${{ github.ref }}
+  group: pavo-game-booster-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
   debug-apk:
+    # Same-repository PRs are already validated by their branch push; keep
+    # pull_request runs for forked branches, which cannot trigger our push event.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     name: Compile API 21+ APK
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -53,6 +56,8 @@ jobs:
         run: |
           test -s apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk
           file apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk
+          unzip -l apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk | grep 'assets/licenses/Apache-2.0.txt'
+          unzip -l apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk | grep 'assets/third_party_licenses/THIRD_PARTY_NOTICES.txt'
           unzip -l apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk | grep 'lib/armeabi-v7a/libGLES_pavo.so'
           unzip -l apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/libGLES_pavo.so'
           unzip -p apps/pavo-game-booster/app/build/outputs/apk/debug/app-debug.apk lib/armeabi-v7a/libGLES_pavo.so > /tmp/pavo-armv7.so

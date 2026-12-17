@@ -18,10 +18,14 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.ext.SdkExtensions;
 import android.content.pm.ServiceInfo;
+import android.util.Log;
+import java.io.IOException;
 import java.net.InetAddress;
 import java.net.Inet4Address;
 import java.net.Inet6Address;
+import java.net.InetSocketAddress;
 import java.net.NetworkInterface;
+import java.net.ServerSocket;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -34,6 +38,7 @@ import java.util.Set;
 
 /** Handles Pavo's own notification-based wireless ADB pairing flow. */
 public final class AdbPairingService extends Service {
+    private static final String TAG = "PavoAdbPairing";
     public static final String ACTION_START = "com.pavo.gamebooster.adbpair.START";
     private static final String ACTION_SUBMIT = "com.pavo.gamebooster.adbpair.SUBMIT";
     private static final String ACTION_CANCEL = "com.pavo.gamebooster.adbpair.CANCEL";
@@ -418,12 +423,8 @@ public final class AdbPairingService extends Service {
             resolveNext(forConnect, active);
             return false;
         }
-        // Shizuku's Wireless ADB client connects to the locally advertised
-        // adbd port through loopback on Android versions where adbd binds it
-        // there. Newer Android releases may bind only the Wi-Fi address, so
-        // retain the mDNS-resolved local addresses as fallbacks.
-        List<String> hosts = forConnect ? sessionHosts(info) : localHosts(info);
         int port = info.getPort();
+        List<String> hosts = adbLoopbackHosts(info, port);
         if (hosts.isEmpty() || port < 1 || port > 65535) {
             resolveNext(forConnect, active);
             scheduleResolveRetry(candidate, forConnect, active, key, generation, seen,
@@ -449,9 +450,16 @@ public final class AdbPairingService extends Service {
                                         NsdServiceInfo info) {
         if (!isCurrent(active, forConnect)
                 || !isCandidateCurrent(key, generation, forConnect ? connectSeen : pairingSeen)) return;
-        List<String> hosts = forConnect ? sessionHosts(info) : localHosts(info);
         int port = info.getPort();
-        if (hosts.isEmpty() || port < 1 || port > 65535) return;
+        List<String> hosts = adbLoopbackHosts(info, port);
+        if (hosts.isEmpty() || port < 1 || port > 65535) {
+            if (forConnect && key.equals(connectServiceKey)) {
+                connectHosts.clear(); connectPort = 0; connectServiceKey = null;
+            } else if (!forConnect && key.equals(pairingServiceKey)) {
+                pairingHosts.clear(); pairingPort = 0; pairingServiceKey = null;
+            }
+            return;
+        }
         if (forConnect) {
             connectHosts = hosts;
             connectPort = port;
@@ -640,20 +648,45 @@ public final class AdbPairingService extends Service {
         return hosts;
     }
 
-    /**
-     * Candidate addresses for this device's Wireless ADB session endpoint.
-     * Shizuku uses 127.0.0.1 for the local adbd listener. Keep the mDNS host
-     * candidates too: Android 17 can expose the listener only on the local
-     * network address. A local-interface match is still required before
-     * loopback is added, so a remote ADB service is never treated as ours.
+    /*
+     * Adapted from Shizuku's AdbMdns (Apache-2.0; Copyright Shizuku contributors).
+     * Modified by Pavo contributors to fit the existing NSD service lifecycle.
+     * Accept an mDNS service only
+     * when its resolved address belongs to this device AND the advertised
+     * port is already occupied on 127.0.0.1. Pairing and the ADB session both
+     * connect to that loopback endpoint; the advertised LAN address is only
+     * evidence that the DNS-SD record belongs to this device, not a socket
+     * destination. This avoids connecting to a stale/remote SRV address.
      */
-    private List<String> sessionHosts(NsdServiceInfo info) {
-        List<String> advertisedHosts = localHosts(info);
-        if (advertisedHosts.isEmpty()) return advertisedHosts;
-        List<String> candidates = new ArrayList<>(advertisedHosts.size() + 1);
-        candidates.add("127.0.0.1");
-        candidates.addAll(advertisedHosts);
-        return candidates;
+    private List<String> adbLoopbackHosts(NsdServiceInfo info, int port) {
+        if (port < 1 || port > 65535) {
+            Log.w(TAG, "Rejecting mDNS service with invalid port=" + port);
+            return Collections.emptyList();
+        }
+        List<String> advertisedLocalHosts = localHosts(info);
+        if (advertisedLocalHosts.isEmpty()) {
+            Log.w(TAG, "Rejecting non-local mDNS service name=" + info.getServiceName()
+                    + " type=" + info.getServiceType() + " port=" + port);
+            return Collections.emptyList();
+        }
+        boolean occupied = isLoopbackPortOccupied(port);
+        Log.i(TAG, "mDNS service=" + info.getServiceName() + " type=" + info.getServiceType()
+                + " port=" + port + " localHosts=" + advertisedLocalHosts
+                + " loopbackListening=" + occupied);
+        if (!occupied) return Collections.emptyList();
+        List<String> loopback = new ArrayList<>(1);
+        loopback.add("127.0.0.1");
+        return loopback;
+    }
+
+    /** Same port-availability probe used by Shizuku's AdbMdns. */
+    private boolean isLoopbackPortOccupied(int port) {
+        try (ServerSocket probe = new ServerSocket()) {
+            probe.bind(new InetSocketAddress("127.0.0.1", port), 1);
+            return false;
+        } catch (IOException occupied) {
+            return true;
+        }
     }
 
     private int addressRank(InetAddress address) {

@@ -1,8 +1,17 @@
 Third-party notices
 
+Apache-2.0 license text
+The full Apache License 2.0 text is shared by the Shizuku-derived code and Kadb.
+See LICENSES/Apache-2.0.txt.
+
+Shizuku ADB mDNS endpoint selection (adapted)
+Source: https://github.com/RikkaApps/Shizuku/blob/master/manager/src/main/java/moe/shizuku/manager/adb/AdbMdns.kt
+Copyright: Shizuku contributors
+License: Apache License 2.0. Pavo adapts the local-interface validation and loopback-port occupancy probe; it does not include or require the Shizuku manager/server.
+
 Kadb 1.3.0
 Source: https://github.com/flyfishxu/Kadb/tree/1.3.0
-License: Apache License 2.0. The full license text is included in LICENSES/Apache-2.0-Kadb.txt.
+License: Apache License 2.0.
 Pavo uses the published Kadb library as an ADB wireless-debugging client; no Kadb source files are modified or copied into this project.
 
 AndroidFPSMeter
