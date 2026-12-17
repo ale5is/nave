@@ -17,6 +17,9 @@ public final class FpsReader {
     private FpsReader() {}
 
     public static void start() {
+        if (!RootShell.isRootMode() && LegacyAdbClient.isSupported() && !LegacyAdbClient.isConnected()) {
+            LegacyAdbClient.connect();
+        }
         if ((!RootShell.isRootMode() && !ShizukuCommandClient.isConnected()) || timestatsEnabled) return;
         boolean rootMode = RootShell.isRootMode();
         String result = runCommand("dumpsys SurfaceFlinger --timestats -clear -enable", 5000, rootMode);
@@ -36,10 +39,15 @@ public final class FpsReader {
         if (now - lastSampleAt < 900) return lastSample;
         lastSampleAt = now;
 
+        if (!RootShell.isRootMode() && LegacyAdbClient.isSupported() && !LegacyAdbClient.isConnected()) {
+            LegacyAdbClient.connect();
+        }
         if (!RootShell.isRootMode() && !ShizukuCommandClient.isConnected()) {
             lastSample = AdbCompat.isSupported()
                     ? "FPS: conecta ADB integrado en Pavo (sin Root)"
-                    : "FPS: conecta Shizuku en Pavo (sin Root)";
+                    : android.os.Build.VERSION.SDK_INT >= 24
+                        ? "FPS: ADB local no disponible; conecta Shizuku"
+                        : "FPS: ADB local no disponible; requiere Root";
             return lastSample;
         }
 

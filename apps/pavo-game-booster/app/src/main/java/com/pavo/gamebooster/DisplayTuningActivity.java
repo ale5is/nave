@@ -1,6 +1,7 @@
 package com.pavo.gamebooster;
 
 import android.app.Activity;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.DisplayMetrics;
 import android.view.Display;
@@ -57,7 +58,9 @@ public class DisplayTuningActivity extends Activity {
         TextView accessHint = text(12);
         accessHint.setText(AdbCompat.isSupported()
                 ? "El acceso ADB se configura únicamente desde el botón de conexión del menú principal de Pavo. Esta pantalla solo administra resolución y DPI. Si Android reinicia Depuración inalámbrica, vuelve al menú principal y reconecta con el puerto actual."
-                : "El acceso Shizuku se configura desde el botón de conexión del menú principal de Pavo. Esta pantalla solo administra resolución y DPI. En Android 5/6 solo está disponible el modo Root global.");
+                : Build.VERSION.SDK_INT >= 24
+                    ? "Pavo intenta primero ADB local por 127.0.0.1 (Depuración USB o inalámbrica). Si el fabricante no expone ese servicio, usa Shizuku como alternativa. La conexión se comprueba al consultar o aplicar los cambios."
+                    : "Pavo intenta ADB local por 127.0.0.1 usando la depuración USB disponible. Si el firmware no expone el puerto ADB local, Android 5/6 requiere Root o la alternativa de Accesibilidad.");
         accessHint.setPadding(0,0,0,12);
         root.addView(accessHint);
 
@@ -102,7 +105,7 @@ public class DisplayTuningActivity extends Activity {
         root.addView(backButton);
 
         TextView note = text(13);
-        note.setText("\nPuedes aplicar sin Root con el ADB integrado de Pavo en Android 11+, con Shizuku en Android 7–10, o con el modo Root global. Después de cada cambio tienes 20 segundos para confirmarlo; si no lo haces, Pavo intentará restaurar automáticamente los valores anteriores. No reinicies ni fuerces el cierre de Pavo durante esos 20 segundos: si Android mata el proceso o el teléfono se reinicia antes de la reversión, no se puede garantizar que el ajuste temporal se restaure. Un cambio confirmado puede persistir tras reiniciar. La conexión ADB/Shizuku permanece activa mientras Pavo esté abierto y solo se desconecta automáticamente al salir de la aplicación si el monitor flotante está apagado.");
+        note.setText("\nEn Android 5–10 Pavo prueba primero ADB local (127.0.0.1); activa Depuración USB o inalámbrica según las opciones del fabricante. Si no hay un servicio ADB local utilizable, Android 7–10 puede recurrir a Shizuku; Android 5/6 requiere Root o Accesibilidad. En Android 11+ se usa el ADB inalámbrico integrado de Pavo. Después de cada cambio tienes 20 segundos para confirmarlo; si no lo haces, Pavo intentará restaurar automáticamente los valores anteriores. No reinicies ni fuerces el cierre de Pavo durante esos 20 segundos: si Android mata el proceso o el dispositivo se reinicia antes de la reversión, no se puede garantizar que el ajuste temporal se restaure. Un cambio confirmado puede persistir tras reiniciar. La conexión ADB/Shizuku permanece activa mientras Pavo esté abierto y solo se desconecta automáticamente al salir de la aplicación si el monitor flotante está apagado.");
         note.setTextColor(0xFFFFD18A);
         note.setPadding(0,14,0,0);
         root.addView(note);
@@ -302,7 +305,9 @@ public class DisplayTuningActivity extends Activity {
                     && backup.getBoolean("pending_confirmation", false))) {
                 String current = runDisplayCommand("wm size; wm density", 5000);
                 if (current == null) {
-                    runOnUiThread(() -> status.setText("No hay acceso para cambiar la pantalla. Vuelve al menú principal y conecta ADB/Shizuku o activa MODO ROOT DE PAVO. No se modificó nada."));
+                    runOnUiThread(() -> status.setText(Build.VERSION.SDK_INT >= 24 && Build.VERSION.SDK_INT < 30
+                            ? "ADB local no disponible. Vuelve al menú principal y prueba ADB local; si el fabricante no lo permite, inicia Shizuku como alternativa o activa MODO ROOT DE PAVO. No se modificó nada."
+                            : "No hay acceso para cambiar la pantalla. Comprueba Depuración USB/inalámbrica o activa MODO ROOT DE PAVO. No se modificó nada."));
                     return;
                 }
                 backup.edit().putBoolean("saved", true).putBoolean("pending_confirmation", false)
@@ -312,7 +317,9 @@ public class DisplayTuningActivity extends Activity {
             String result=runDisplayCommand(command,9000);
             runOnUiThread(() -> {
                 if (result == null) {
-                    status.setText("No se pudo aplicar. Comprueba que ADB/Shizuku siga conectado y autorizado, o activa MODO ROOT DE PAVO. No se aplicó el cambio.");
+                    status.setText(Build.VERSION.SDK_INT >= 24 && Build.VERSION.SDK_INT < 30
+                            ? "No se pudo aplicar. ADB local no respondió o no tiene permisos suficientes; conecta Shizuku desde el menú principal o activa MODO ROOT DE PAVO. No se aplicó el cambio."
+                            : "No se pudo aplicar. Comprueba ADB local/inalámbrico o activa MODO ROOT DE PAVO. No se aplicó el cambio.");
                 } else {
                     if (clearBackupOnSuccess) {
                         safetyHandler.removeCallbacks(rollbackTask);

@@ -113,7 +113,7 @@ public class MainActivity extends Activity {
                 () -> startActivity(new Intent(this, GameGraphicsActivity.class)));
 
         TextView warning = new TextView(this);
-        warning.setText("\nPavo no modifica frecuencias, voltajes ni límites térmicos. FPS y resolución usan ADB integrado en Android 11+ o Shizuku en Android 7–10, sin Root; otras funciones avanzadas dependen de Android, Root y del fabricante.");
+        warning.setText("\nPavo no modifica frecuencias, voltajes ni límites térmicos. Sin Root, prueba primero ADB local en Android 5–10, ADB inalámbrico integrado en Android 11+ y Shizuku como alternativa en Android 7–10 cuando ADB local no esté disponible. Android 5/6 requiere Root o Accesibilidad si el firmware no expone ADB local.");
         warning.setTextColor(0xFFFFD18A);
         layout.addView(warning);
 
@@ -131,21 +131,24 @@ public class MainActivity extends Activity {
     }
 
     private void showFirstConnectionSetup() {
-        if (Build.VERSION.SDK_INT < 24 || ShizukuCommandClient.isConnected()
+        if (ShizukuCommandClient.isConnected()
                 || (AdbCompat.isSupported() && AdbCompat.isConnected())) return;
         android.content.SharedPreferences prefs = getSharedPreferences("pavo_adb_pairing", MODE_PRIVATE);
         if (prefs.getBoolean("first_connection_prompt_seen", false)) return;
         prefs.edit().putBoolean("first_connection_prompt_seen", true).apply();
         boolean paired = AdbCompat.isSupported() && AdbCompat.hasIdentity(this);
         new AlertDialog.Builder(this)
-                .setTitle(paired ? "Vuelve a conectar ADB inalámbrico" : "Conecta Pavo de forma inalámbrica")
+                .setTitle(AdbCompat.isSupported() && paired
+                        ? "Vuelve a conectar ADB inalámbrico" : "Activa la depuración ADB")
                 .setMessage(AdbCompat.isSupported()
                         ? (paired
-                            ? "Pavo ya conserva su identidad de emparejamiento. Para usar resolución y FPS sin Root, vuelve a conectar desde el botón ADB del menú principal. No necesitas volver a emparejar salvo que Android elimine el vínculo."
-                            : "Para usar resolución y FPS sin Root, vincula Pavo una vez desde el botón ADB del menú principal. La conexión no es necesaria para iniciar Pavo ni para usar sus funciones básicas.")
-                        : "Para usar resolución y FPS sin Root, inicia Shizuku y conecta desde el botón del menú principal. La pantalla de resolución no administra la conexión.")
+                            ? "Pavo ya conserva su identidad de emparejamiento. Vuelve a conectar desde el botón ADB del menú principal."
+                            : "Activa Depuración inalámbrica, empareja Pavo una vez y vuelve a conectar desde el menú principal.")
+                        : Build.VERSION.SDK_INT >= 24
+                            ? "Activa Depuración inalámbrica si tu dispositivo la ofrece; si solo tiene Depuración USB, actívala igualmente. Pavo probará primero ADB local. Si el fabricante no expone ese servicio, podrás usar Shizuku como alternativa."
+                            : "Activa Depuración USB. Pavo probará si el fabricante permite conectar al servicio ADB local. En Android 5/6 Shizuku no está disponible para esta integración; si ADB local no responde, necesitarás Root o la alternativa de Accesibilidad.")
                 .setNegativeButton("MÁS TARDE", null)
-                .setPositiveButton("IR A CONECTAR", (d, w) -> connectShizuku())
+                .setPositiveButton("COMPROBAR ADB", (d, w) -> connectShizuku())
                 .show();
     }
 
@@ -234,22 +237,70 @@ public class MainActivity extends Activity {
     }
 
     private void connectShizuku() {
-        try {
-            if (AdbCompat.isSupported()) {
-                startActivity(new Intent(this, AdbSetupActivity.class));
-                return;
+        if (AdbCompat.isSupported()) {
+            startActivity(new Intent(this, AdbSetupActivity.class));
+            return;
+        }
+        if (LegacyAdbClient.isSupported() && !LegacyAdbClient.isConnected()) {
+            shizukuButton.setEnabled(false);
+            shizukuButton.setText("PROBANDO ADB LOCAL…");
+            new Thread(() -> {
+                String error = LegacyAdbClient.connect(this);
+                runOnUiThread(() -> {
+                    shizukuButton.setEnabled(true);
+                    if (error == null) {
+                        updateShizukuButton();
+                        android.widget.Toast.makeText(this,
+                                "ADB local conectado y autenticado como UID shell 2000. Pavo no necesita Shizuku.",
+                                android.widget.Toast.LENGTH_LONG).show();
+                    } else if (Build.VERSION.SDK_INT >= 24) {
+                        android.widget.Toast.makeText(this,
+                                "ADB local no disponible: " + error + ". Se intentará Shizuku como alternativa.",
+                                android.widget.Toast.LENGTH_LONG).show();
+                        connectShizukuFallback();
+                    } else {
+                        updateShizukuButton();
+                        android.widget.Toast.makeText(this,
+                                "ADB local no disponible: " + error + ". En Android 5/6 usa Root o Accesibilidad.",
+                                android.widget.Toast.LENGTH_LONG).show();
+                        showPre24AdbFallbackOptions();
+                    }
+                });
+            }, "PavoLegacyAdbConnect").start();
+            return;
+        }
+        if (LegacyAdbClient.isConnected()) {
+            if (Build.VERSION.SDK_INT >= 24) {
+                try {
+                    if (Shizuku.pingBinder()) {
+                        connectShizukuFallback();
+                        return;
+                    }
+                } catch (Throwable ignored) { }
             }
+            updateShizukuButton();
+            android.widget.Toast.makeText(this,
+                    "ADB local ya está conectado. Shizuku solo se necesita si el dispositivo rechaza algún comando.",
+                    android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        connectShizukuFallback();
+    }
+
+    private void connectShizukuFallback() {
+        try {
             if (Build.VERSION.SDK_INT < 24) {
-                android.widget.Toast.makeText(this, "Esta integración de Shizuku requiere Android 7.0 o superior. En versiones anteriores Pavo sigue disponible, pero FPS sin Root no se activa.", android.widget.Toast.LENGTH_LONG).show();
+                showPre24AdbFallbackOptions();
                 return;
             }
             if (!Shizuku.pingBinder()) {
-                Intent launch = getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");
-                if (launch != null) startActivity(launch);
-                else startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/")));
-                android.widget.Toast.makeText(this,
-                        "Inicia Shizuku con Depuración inalámbrica y vuelve a pulsar CONECTAR.",
-                        android.widget.Toast.LENGTH_LONG).show();
+                new AlertDialog.Builder(this).setTitle("ADB local no disponible")
+                        .setMessage("Activa Depuración USB o inalámbrica en Opciones de desarrollador y vuelve a comprobar. Si el fabricante no expone ADB local, Android 7–10 puede usar Shizuku iniciado mediante un método compatible, normalmente ADB desde un ordenador.")
+                        .setNegativeButton("CANCELAR", null)
+                        .setNeutralButton("OPCIONES DE DESARROLLADOR", (d, w) ->
+                                startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)))
+                        .setPositiveButton("ABRIR SHIZUKU", (d, w) -> openShizukuApp())
+                        .show();
                 return;
             }
             if (Shizuku.isPreV11()) {
@@ -278,16 +329,42 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void showPre24AdbFallbackOptions() {
+        new AlertDialog.Builder(this).setTitle("ADB local no disponible")
+                .setMessage("Activa Depuración USB en Opciones de desarrollador y vuelve a comprobar. Si el firmware no expone ADB local, Android 5/6 no admite Shizuku en esta integración: utiliza Root o Accesibilidad.")
+                .setNegativeButton("CANCELAR", null)
+                .setNeutralButton("OPCIONES DE DESARROLLADOR", (d, w) ->
+                        startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)))
+                .setPositiveButton("ACCESIBILIDAD", (d, w) ->
+                        startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
+                .show();
+    }
+
+    private void openShizukuApp() {
+        Intent launch = getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");
+        if (launch != null) startActivity(launch);
+        else startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/")));
+        android.widget.Toast.makeText(this,
+                "Inicia el servidor Shizuku con un método compatible y vuelve a Pavo para conceder el permiso.",
+                android.widget.Toast.LENGTH_LONG).show();
+    }
+
     private void updateShizukuButton() {
         if (shizukuButton == null) return;
         if (AdbCompat.isSupported()) {
             shizukuButton.setText(AdbCompat.isConnected()
                     ? "ADB INTEGRADO CONECTADO · SIN ROOT"
                     : "CONFIGURAR ADB INTEGRADO · SIN APP EXTRA");
+        } else if (LegacyAdbClient.isConnected()) {
+            shizukuButton.setText(ShizukuCommandClient.isShizukuConnected()
+                    ? "ADB LOCAL + SHIZUKU DE RESPALDO"
+                    : "ADB LOCAL CONECTADO · SIN ROOT");
+        } else if (Build.VERSION.SDK_INT >= 24 && ShizukuCommandClient.isConnected()) {
+            shizukuButton.setText("SHIZUKU CONECTADO · RESPALDO ADB");
         } else {
-            shizukuButton.setText(ShizukuCommandClient.isConnected()
-                    ? "SHIZUKU CONECTADO · FPS Y RESOLUCIÓN SIN ROOT"
-                    : "CONECTAR SHIZUKU · SIN ROOT");
+            shizukuButton.setText(Build.VERSION.SDK_INT >= 24
+                    ? "PROBAR ADB LOCAL · SHIZUKU DE RESPALDO"
+                    : "PROBAR ADB LOCAL · SIN ROOT");
         }
     }
 
@@ -306,7 +383,7 @@ public class MainActivity extends Activity {
                     Uri.parse("package:" + getPackageName())));
             return;
         }
-        // FPS is sampled through Shizuku (ADB shell) or the explicit global Root mode.
+        // FPS is sampled through Pavo's local/integrated ADB, Shizuku fallback, or explicit Root mode.
         launchOverlayService();
     }
 

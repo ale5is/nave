@@ -6,7 +6,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 
-/** Keeps wireless ADB alive across Pavo screens and while the FPS overlay is active. */
+/** Keeps Pavo's local/legacy or wireless ADB session alive across screens and while the FPS overlay is active. */
 public final class PavoApplication extends Application implements Application.ActivityLifecycleCallbacks {
     private final Handler main = new Handler(Looper.getMainLooper());
     private int startedActivities;
@@ -27,6 +27,7 @@ public final class PavoApplication extends Application implements Application.Ac
 
     @Override public void onCreate() {
         super.onCreate();
+        LegacyAdbClient.initialize(this);
         registerActivityLifecycleCallbacks(this);
     }
 

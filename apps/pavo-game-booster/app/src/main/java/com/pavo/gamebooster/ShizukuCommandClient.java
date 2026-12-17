@@ -40,7 +40,7 @@ public final class ShizukuCommandClient {
         // Do not silently fall back to a separately installed Shizuku server.
         if (AdbCompat.isSupported()) return AdbCompat.isConnected();
         try {
-            if (Build.VERSION.SDK_INT < 24) return false;
+            if (Build.VERSION.SDK_INT < 24) return LegacyAdbClient.isConnected();
             if (!Shizuku.pingBinder() || Shizuku.getUid() != 2000
                     || Shizuku.checkSelfPermission() != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 return false;
@@ -66,8 +66,13 @@ public final class ShizukuCommandClient {
 
     public static boolean isConnected() {
         if (AdbCompat.isSupported()) return AdbCompat.isConnected();
+        if (LegacyAdbClient.isConnected()) return true;
+        return isShizukuConnected();
+    }
+
+    public static boolean isShizukuConnected() {
+        if (Build.VERSION.SDK_INT < 24 || AdbCompat.isSupported()) return false;
         try {
-            if (Build.VERSION.SDK_INT < 24) return false;
             return service != null && Shizuku.pingBinder() && Shizuku.getUid() == 2000
                     && Shizuku.checkSelfPermission() == android.content.pm.PackageManager.PERMISSION_GRANTED;
         } catch (Throwable ignored) { return false; }
@@ -77,6 +82,16 @@ public final class ShizukuCommandClient {
         // Never route API 30+ commands to Shizuku if Pavo's own ADB session is
         // disconnected or rejects a command. Surface the real unavailable state.
         if (AdbCompat.isSupported()) return AdbCompat.execute(command, timeoutMs);
+        // Android 5–10: try Pavo's own legacy loopback ADB before consulting
+        // Shizuku. The connect attempt runs at the call site (all feature
+        // commands are dispatched from worker threads), never on the UI thread.
+        if (LegacyAdbClient.isSupported()) {
+            if (!LegacyAdbClient.isConnected()) LegacyAdbClient.connect();
+            if (LegacyAdbClient.isConnected()) {
+                String localResult = LegacyAdbClient.execute(command, timeoutMs);
+                if (localResult != null) return localResult;
+            }
+        }
         IDisplayCommandService current = service;
         if (current == null || !isConnected()) return null;
         try { return current.execute(command, timeoutMs); }
@@ -89,10 +104,12 @@ public final class ShizukuCommandClient {
 
     /** Stops only Pavo's dedicated UserService process; the Shizuku server stays untouched. */
     public static synchronized void disconnect() {
+        LegacyAdbClient.disconnect();
         if (AdbCompat.isSupported()) {
             AdbCompat.disconnect();
             return;
         }
+        if (Build.VERSION.SDK_INT < 24) return;
         IDisplayCommandService current = service;
         service = null;
         boolean wasBinding = binding;

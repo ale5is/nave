@@ -86,18 +86,8 @@ public class AppManagerActivity extends Activity {
         LinearLayout toolbar = new LinearLayout(this);
         toolbar.setOrientation(LinearLayout.VERTICAL);
 
-        Button refresh = new Button(this);
-        refresh.setText("ACTUALIZAR LISTA");
-        refresh.setOnClickListener(v -> loadApps());
-        toolbar.addView(refresh);
-
-        Button recommended = new Button(this);
-        recommended.setText("SELECCIONAR RECOMENDADAS SEGURAS");
-        recommended.setOnClickListener(v -> selectRecommended());
-        toolbar.addView(recommended);
-
         selectAll = new CheckBox(this);
-        selectAll.setText("SELECCIONAR TODO EN ESTA PESTAÑA");
+        selectAll.setText("SELECCIONAR TODO");
         selectAll.setTextColor(0xFFFFFFFF);
         selectAll.setTextSize(14);
         selectAll.setOnCheckedChangeListener((button, checked) -> {
@@ -116,10 +106,20 @@ public class AppManagerActivity extends Activity {
         toolbar.addView(selectAll);
 
         closeAll = new Button(this);
-        closeAll.setText("CERRAR SELECCIONADAS");
+        closeAll.setText("CERRAR TODO");
         closeAll.setEnabled(false);
         closeAll.setOnClickListener(v -> confirmCloseSelected());
         toolbar.addView(closeAll);
+
+        Button recommended = new Button(this);
+        recommended.setText("SELECCIONAR RECOMENDADAS SEGURAS");
+        recommended.setOnClickListener(v -> selectRecommended());
+        toolbar.addView(recommended);
+
+        Button refresh = new Button(this);
+        refresh.setText("ACTUALIZAR LISTA");
+        refresh.setOnClickListener(v -> loadApps());
+        toolbar.addView(refresh);
         root.addView(toolbar);
 
         list = new LinearLayout(this);
@@ -269,7 +269,7 @@ public class AppManagerActivity extends Activity {
     private void updateCloseButton() {
         int count=selectedPackages.size();
         closeAll.setEnabled(count>0);
-        closeAll.setText(count==0?"CERRAR SELECCIONADAS":"CERRAR SELECCIONADAS ("+count+")");
+        closeAll.setText(count==0?"CERRAR TODO":"CERRAR TODO ("+count+")");
     }
 
     private void confirmCloseSelected() {
@@ -290,14 +290,27 @@ public class AppManagerActivity extends Activity {
             if(p.matches("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+"))safe.add(p);
         }
         if(safe.isEmpty()){status.setText("No hay aplicaciones válidas.");return;}
-        if (!RootShell.isRootMode() && !ShizukuCommandClient.isConnected()) {
-            runAccessibilityFallback(safe);
-            return;
-        }
         closeAll.setEnabled(false);
         showCleanupScreen(safe.size());
         new Thread(()->{
+            if (!RootShell.isRootMode()) {
+                // Always probe the local transport first, even when Shizuku is
+                // already running. Shizuku remains a fallback, not the default.
+                boolean localAdbReady = LegacyAdbClient.isSupported()
+                        && LegacyAdbClient.connect(this) == null;
+                boolean privilegedReady = localAdbReady || ShizukuCommandClient.isShizukuConnected()
+                        || (AdbCompat.isSupported() && AdbCompat.isConnected());
+                if (!privilegedReady) {
+                    runOnUiThread(() -> {
+                        dismissCleanupScreen();
+                        if (Build.VERSION.SDK_INT >= 30) showWirelessAdbSetupPrompt();
+                        else runAccessibilityFallback(safe);
+                    });
+                    return;
+                }
+            }
             final int[] counts = new int[5]; // stopped, cache cleared, stop failures, cache failures, unsupported cache-only
+            final boolean[] adbCommandRejected = {false};
             for (int i = 0; i < safe.size(); i++) {
                 String pkg = safe.get(i);
                 final int current = i + 1;
@@ -309,7 +322,14 @@ public class AppManagerActivity extends Activity {
                     if (cleanupBar != null) cleanupBar.setProgress(current - 1);
                 });
                 String stopResult = runMaintenanceCommand("am force-stop --user current " + pkg);
-                if (stopResult != null) counts[0]++; else counts[2]++;
+                if (stopResult != null) counts[0]++;
+                else {
+                    counts[2]++;
+                    if (!RootShell.isRootMode() && Build.VERSION.SDK_INT >= 24
+                            && Build.VERSION.SDK_INT < 30 && !ShizukuCommandClient.isShizukuConnected()) {
+                        adbCommandRejected[0] = true;
+                    }
+                }
                 if (Build.VERSION.SDK_INT >= 33) {
                     String cacheResult = runMaintenanceCommand("pm clear --user current --cache-only " + pkg);
                     if (cacheResult != null && cacheResult.toLowerCase().contains("success")) counts[1]++;
@@ -338,7 +358,12 @@ public class AppManagerActivity extends Activity {
                         + " cachés no disponibles y " + counts[4] + " sin soporte de limpieza selectiva."
                         + (counts[4] > 0 ? " Android anterior a 13 no ofrece pm clear --cache-only; se conservaron los datos y cachés." : "")
                         + " No se borraron datos personales.");
-                clearSelection();
+                if (adbCommandRejected[0]) {
+                    status.append(" ADB local no pudo ejecutar todos los cierres; prueba Shizuku como alternativa.");
+                    runAccessibilityFallback(safe);
+                } else {
+                    clearSelection();
+                }
             });
         },"PavoCloseAll").start();
     }
@@ -349,6 +374,19 @@ public class AppManagerActivity extends Activity {
     }
 
     private void runAccessibilityFallback(List<String> safe) {
+        if (Build.VERSION.SDK_INT >= 24) {
+            new AlertDialog.Builder(this).setTitle("ADB local no disponible")
+                    .setMessage("Pavo no pudo conectar con el ADB local. Comprueba que Depuración USB o inalámbrica esté activada y vuelve a intentarlo. Si el fabricante no expone ADB local, Android 7–10 permite usar Shizuku como alternativa sin Root.")
+                    .setNegativeButton("CANCELAR", null)
+                    .setItems(new CharSequence[]{"OPCIONES DE DESARROLLADOR", "ABRIR SHIZUKU", "USAR ACCESIBILIDAD"},
+                            (d, which) -> {
+                                if (which == 0) startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
+                                else if (which == 1) openShizuku();
+                                else openAccessibilityFallback(safe);
+                            })
+                    .show();
+            return;
+        }
         if (HibernationAccessibilityService.isEnabled(this)) {
             new AlertDialog.Builder(this).setTitle("Cierre mediante Ajustes")
                     .setMessage("Sin Shizuku, Android obliga a pasar por las pantallas de Ajustes una por una. Esta alternativa no puede ocultar esos cambios ni borrar la caché de otras apps. Para el proceso discreto, conecta Shizuku y vuelve a intentarlo.")
@@ -359,12 +397,41 @@ public class AppManagerActivity extends Activity {
                         clearSelection();
                     }).show();
         } else {
-            new AlertDialog.Builder(this).setTitle("Conecta Shizuku")
-                    .setMessage("Para cerrar aplicaciones y limpiar solo su caché sin Root, conecta Shizuku desde la pantalla principal. La alternativa de Accesibilidad requiere recorrer Ajustes y no permite limpiar la caché.")
+            new AlertDialog.Builder(this).setTitle("No hay acceso ADB disponible")
+                    .setMessage("En Android 5/6 Shizuku no está disponible para esta integración. Activa Depuración USB y comprueba si el fabricante permite ADB local; si no, usa el modo Root global o activa la Accesibilidad de Pavo. No se borrarán datos personales.")
                     .setNegativeButton("CANCELAR", null)
-                    .setPositiveButton("ABRIR AJUSTES", (d, w) -> startActivity(
+                    .setNeutralButton("DEPURACIÓN USB", (d, w) -> startActivity(
+                            new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)))
+                    .setPositiveButton("ACCESIBILIDAD", (d, w) -> startActivity(
                             new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))).show();
         }
+    }
+
+    private void openAccessibilityFallback(List<String> safe) {
+        if (HibernationAccessibilityService.isEnabled(this)) {
+            status.setText("Automatizando los ajustes de Android…");
+            HibernationAccessibilityService.startBatch(this, safe);
+            clearSelection();
+        } else {
+            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+            status.setText("Activa la Accesibilidad de Pavo y vuelve a pulsar CERRAR TODO.");
+        }
+    }
+
+    private void openShizuku() {
+        Intent launch = getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");
+        if (launch != null) startActivity(launch);
+        else startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/")));
+        status.setText("Inicia Shizuku. Al volver al menú principal, pulsa PROBAR ADB LOCAL para conectar el respaldo Shizuku.");
+        finish();
+    }
+
+    private void showWirelessAdbSetupPrompt() {
+        new AlertDialog.Builder(this).setTitle("Activa Depuración inalámbrica")
+                .setMessage("Pavo necesita una sesión ADB autorizada para cerrar aplicaciones sin Root. Activa Depuración inalámbrica y empareja Pavo; si tu Android solo ofrece Depuración USB, comprueba que el fabricante exponga ADB local. No se ha cerrado ninguna aplicación todavía.")
+                .setNegativeButton("MÁS TARDE", null)
+                .setPositiveButton("CONFIGURAR ADB", (d, w) -> startActivity(new Intent(this, AdbSetupActivity.class)))
+                .show();
     }
 
     private void showCleanupScreen(int total) {

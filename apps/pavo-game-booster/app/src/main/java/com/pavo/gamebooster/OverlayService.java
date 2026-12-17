@@ -55,11 +55,17 @@ public class OverlayService extends Service {
         worker.scheduleAtFixedRate(() -> {
             SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
             StringBuilder snapshot = new StringBuilder();
+            if (prefs.getBoolean("show_fps", true) && !RootShell.isRootMode()
+                    && LegacyAdbClient.isSupported() && !LegacyAdbClient.isConnected()) {
+                // The sampler runs on this worker, never on the service/UI thread.
+                LegacyAdbClient.connect();
+            }
             if (prefs.getBoolean("show_root_mode", true)) {
                 String mode = RootShell.isRootMode() ? "ROOT · MAGISK"
                         : AdbCompat.isSupported()
                         ? (AdbCompat.isConnected() ? "ADB INTEGRADO · SIN ROOT" : "ADB INTEGRADO DESCONECTADO")
-                        : ShizukuCommandClient.isConnected() ? "SHIZUKU · SIN ROOT" : "SIN ROOT · SHIZUKU DESCONECTADO";
+                        : LegacyAdbClient.isConnected() ? "ADB LOCAL · SIN ROOT"
+                        : ShizukuCommandClient.isConnected() ? "SHIZUKU · RESPALDO" : "SIN ROOT · ADB DESCONECTADO";
                 appendLine(snapshot, "MODO", mode);
             }
             applyOverlayAppearance(prefs);
@@ -71,7 +77,9 @@ public class OverlayService extends Service {
                 } else {
                     appendLine(snapshot, "FPS", AdbCompat.isSupported()
                             ? "conecta ADB integrado en Pavo · sin Root"
-                            : "conecta Shizuku · sin Root");
+                            : Build.VERSION.SDK_INT >= 24
+                                ? "ADB local no disponible · conecta Shizuku"
+                                : "ADB local no disponible · requiere Root");
                 }
             } else {
                 FpsReader.stop();
