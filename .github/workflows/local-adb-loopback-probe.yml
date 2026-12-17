@@ -34,6 +34,9 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
+      - name: Install Android build tools
+        run: sdkmanager --install "build-tools;35.0.0"
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -47,9 +50,10 @@ jobs:
         run: |
           set -euo pipefail
           APK="apps/local-adb-probe/app/build/outputs/apk/debug/app-debug.apk"
+          BT="$ANDROID_HOME/build-tools/35.0.0"
           test -s "$APK"
-          aapt dump badging "$APK" | grep "sdkVersion:'21'"
-          apksigner verify --verbose "$APK"
+          "$BT/aapt" dump badging "$APK" | grep "sdkVersion:'21'"
+          "$BT/apksigner" verify --verbose "$APK"
           sha256sum "$APK"
 
       - name: Upload APK
