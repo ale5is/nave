@@ -338,7 +338,7 @@ public final class MainActivity extends Activity {
             DataInputStream in = new DataInputStream(socket.getInputStream());
             OutputStream out = socket.getOutputStream();
             append("Conectado a 127.0.0.1:" + port);
-            sendPacket(out, ADB_CNXN, 0x01000000, 4096, "host::\\0".getBytes(StandardCharsets.UTF_8));
+            sendPacket(out, ADB_CNXN, 0x01000000, 4096, "host::\0".getBytes(StandardCharsets.UTF_8));
             Packet p = readPacket(in);
             if (p.command != ADB_AUTH || p.arg0 != AUTH_TOKEN || p.payload.length != 20) {
                 describePacket(p);
@@ -371,7 +371,7 @@ public final class MainActivity extends Activity {
             append("CNXN confirmado; abriendo canal shell de solo lectura.");
             socket.setSoTimeout(8000);
             final int localId = 1;
-            byte[] service = "shell:getprop ro.product.model\\0".getBytes(StandardCharsets.UTF_8);
+            byte[] service = "shell:getprop ro.product.model\0".getBytes(StandardCharsets.UTF_8);
             sendPacket(out, ADB_OPEN, localId, 0, service);
             int remoteId = -1;
             ByteArrayOutputStream result = new ByteArrayOutputStream();
