@@ -65,7 +65,6 @@ public final class AdbPairingService extends Service {
     private List<String> connectHosts = new ArrayList<>();
     private boolean foreground, discovering, connectDiscovering, resolving, connectResolving, connecting, pairedThisSession;
     private volatile boolean destroyed;
-    private int connectAttempts;
     private String pendingCode;
     private String pairingServiceKey, connectServiceKey;
     private String pairingResolvingKey, connectResolvingKey;
@@ -90,7 +89,6 @@ public final class AdbPairingService extends Service {
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         pairedThisSession = pairedThisSession || AdbCompat.isPaired(this);
         if (intent == null || ACTION_START.equals(intent.getAction())) {
-            connectAttempts = 0;
             if (!pairedThisSession && pairingHosts.isEmpty() && listener != null) stopPairingDiscovery();
             if (connectHosts.isEmpty() && connectListener != null) stopConnectDiscovery();
         }
@@ -431,7 +429,6 @@ public final class AdbPairingService extends Service {
         resolveRetryTokens.remove(key);
         resolveRetryCounts.remove(key);
         if (forConnect) {
-            if (connectPort != port || !connectHosts.equals(hosts)) connectAttempts = 0;
             connectHosts = hosts; connectPort = port; connectServiceKey = key;
             if (pairedThisSession || AdbCompat.hasIdentity(AdbPairingService.this)) connect();
         } else {
@@ -452,7 +449,6 @@ public final class AdbPairingService extends Service {
         int port = info.getPort();
         if (hosts.isEmpty() || port < 1 || port > 65535) return;
         if (forConnect) {
-            if (connectPort != port || !connectHosts.equals(hosts)) connectAttempts = 0;
             connectHosts = hosts;
             connectPort = port;
             connectServiceKey = key;
@@ -558,8 +554,16 @@ public final class AdbPairingService extends Service {
                 stopPairingDiscovery();
                 status = "Emparejamiento correcto. Conectando al servicio ADB…";
                 update(false);
-                if (!connectHosts.isEmpty() && connectPort > 0) connect();
-                else if (connectListener == null) discoverConnect();
+                // The connect service may already have been resolved while the
+                // pairing dialog was open. Do not reuse that pre-pair endpoint:
+                // discard it and resolve a fresh _adb-tls-connect announcement.
+                connectHosts.clear();
+                connectPort = 0;
+                connectServiceKey = null;
+                stopConnectDiscovery();
+                main.postDelayed(() -> {
+                    if (!destroyed && (connectListener == null)) discoverConnect();
+                }, 350);
             });
         }, "PavoAdbNotificationPairing").start();
     }
@@ -573,29 +577,33 @@ public final class AdbPairingService extends Service {
         final int port = connectPort;
         new Thread(() -> {
             String error = "No se encontró una dirección local válida para conectar.";
+            String failedHost = hosts.get(0);
             for (String host : hosts) {
+                failedHost = host;
                 error = AdbCompat.connect(this, host, port);
                 if (error == null) break;
             }
             final String result = error;
+            final String endpointHost = failedHost;
             main.post(() -> {
                 if (destroyed) return;
                 connecting = false;
                 if (result != null) {
-                    status = "Emparejado, pero no se pudo conectar: " + result + ". Mantén Depuración inalámbrica activa.";
+                    status = "Emparejado, pero no se pudo conectar a " + endpointHost + ":" + port
+                            + ": " + result + ". Pavo volverá a descubrir el puerto ADB.";
                     update(!pairedThisSession);
-                    if (connectAttempts < 3) {
-                        connectAttempts++;
-                        main.postDelayed(this::connect, 1200);
-                    } else {
-                        connectHosts.clear(); connectPort = 0; connectServiceKey = null;
-                        connectAttempts = 0;
-                        stopConnectDiscovery();
-                        discoverConnect();
-                    }
+                    // Never retry a refused TCP endpoint from the same NSD
+                    // snapshot. Invalidate it immediately and ask mDNS for a
+                    // fresh SRV/address record; the session port is dynamic.
+                    connectHosts.clear();
+                    connectPort = 0;
+                    connectServiceKey = null;
+                    stopConnectDiscovery();
+                    main.postDelayed(() -> {
+                        if (!destroyed && connectListener == null) discoverConnect();
+                    }, 1200);
                     return;
                 }
-                connectAttempts = 0;
                 pairedThisSession = true;
                 status = "Pavo conectado a ADB inalámbrico (UID shell 2000). Ya puedes volver a Pavo.";
                 stopDiscovery();

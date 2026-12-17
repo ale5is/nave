@@ -36,6 +36,9 @@ public final class ShizukuCommandClient {
 
     /** Bind only after an Activity has explicitly obtained Shizuku permission. */
     public static synchronized boolean connect(Context context) {
+        // Android 11+ uses Pavo's embedded Wireless ADB client exclusively.
+        // Do not silently fall back to a separately installed Shizuku server.
+        if (AdbCompat.isSupported()) return AdbCompat.isConnected();
         try {
             if (Build.VERSION.SDK_INT < 24) return false;
             if (!Shizuku.pingBinder() || Shizuku.getUid() != 2000
@@ -62,7 +65,7 @@ public final class ShizukuCommandClient {
     }
 
     public static boolean isConnected() {
-        if (AdbCompat.isConnected()) return true;
+        if (AdbCompat.isSupported()) return AdbCompat.isConnected();
         try {
             if (Build.VERSION.SDK_INT < 24) return false;
             return service != null && Shizuku.pingBinder() && Shizuku.getUid() == 2000
@@ -71,10 +74,9 @@ public final class ShizukuCommandClient {
     }
 
     public static String execute(String command, long timeoutMs) {
-        if (AdbCompat.isConnected()) {
-            String result = AdbCompat.execute(command, timeoutMs);
-            if (result != null) return result;
-        }
+        // Never route API 30+ commands to Shizuku if Pavo's own ADB session is
+        // disconnected or rejects a command. Surface the real unavailable state.
+        if (AdbCompat.isSupported()) return AdbCompat.execute(command, timeoutMs);
         IDisplayCommandService current = service;
         if (current == null || !isConnected()) return null;
         try { return current.execute(command, timeoutMs); }
@@ -87,7 +89,10 @@ public final class ShizukuCommandClient {
 
     /** Stops only Pavo's dedicated UserService process; the Shizuku server stays untouched. */
     public static synchronized void disconnect() {
-        AdbCompat.disconnect();
+        if (AdbCompat.isSupported()) {
+            AdbCompat.disconnect();
+            return;
+        }
         IDisplayCommandService current = service;
         service = null;
         boolean wasBinding = binding;
