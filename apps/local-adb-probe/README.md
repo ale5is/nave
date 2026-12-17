@@ -1,4 +1,4 @@
-# Pavo Local ADB Probe 2.0
+# Pavo Local ADB Probe 3.0
 
 Standalone diagnostic APK for testing the Android device's own ADB daemon through loopback.
 
@@ -10,7 +10,8 @@ Standalone diagnostic APK for testing the Android device's own ADB daemon throug
 - Waits for the daemon's CNXN response, which confirms successful ADB authentication.
 - Keeps the RSA keypair in the app-private files directory; it is not exported.
 - Writes the diagnostic transcript to `Download/Pavo-Local-ADB-<timestamp>.txt`. On Android 6+ it asks for storage permission; on Android 5 the install-time permission applies.
-- Includes a scan-only button and copy-report button.
+- Includes a scan-only button, copy-report button, and a separate read-only shell test button.
+- The shell test authenticates again and opens one ADB stream for the fixed command `getprop ro.product.model`; it reads at most 4 KiB, records the output, and closes the stream. It performs no writes or other commands.
 
 ## TV test steps
 
@@ -22,9 +23,9 @@ Standalone diagnostic APK for testing the Android device's own ADB daemon throug
 
 ## Safety and limitations
 
-The test authenticates the ADB transport only. It deliberately does not open a shell stream, run commands, change system properties, enable TCP mode, or restart `adbd`. A public key is sent only after the daemon has challenged the client. The private key remains inside this app's private storage.
+The authentication-only button tests transport authentication and does not open a shell. The separate **Consultar modelo por ADB** button opens one shell stream for the fixed read-only command `getprop ro.product.model`, captures its output, and closes the stream. It does not accept arbitrary commands, change system properties, enable TCP mode, or restart `adbd`. A public key is sent only after the daemon has challenged the client. The private key remains inside this app's private storage.
 
-A successful CNXN proves that an app on the TV can authenticate to its own local ADB daemon. It does not by itself prove that every shell operation or a Shizuku-compatible service can be launched; those need a separate, carefully scoped test.
+A successful CNXN proves that an app on the TV can authenticate to its own local ADB daemon. A successful read-only model query additionally proves that an authenticated shell stream can be opened and used. It does not prove root access or that a Shizuku-compatible service can be launched.
 
 ## Build
 
