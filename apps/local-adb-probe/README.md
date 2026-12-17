@@ -29,3 +29,5 @@ gradle --no-daemon assembleDebug
 APK: `app/build/outputs/apk/debug/app-debug.apk`
 
 The GitHub Actions workflow builds and publishes the APK as an artifact named `pavo-local-adb-probe`.
+
+Build verification uses Android Build Tools 35.0.0 explicitly so the checks do not depend on PATH configuration.
