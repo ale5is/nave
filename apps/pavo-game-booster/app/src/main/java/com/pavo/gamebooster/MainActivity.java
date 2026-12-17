@@ -18,22 +18,23 @@ public class MainActivity extends Activity {
     private TextView metrics;
     private Button overlayButton;
     private Button rootModeButton;
-    private Button shizukuButton;
+    private Button connectionButton;
     private TextView rootModeStatus;
+    private boolean setupConfirmationVisible;
 
     private static final int SHIZUKU_PERMISSION_REQUEST = 7401;
     private final Shizuku.OnBinderReceivedListener shizukuBinderReceived = () -> {
-        if (shizukuButton != null) shizukuButton.setText("SHIZUKU DISPONIBLE · CONECTAR");
+        if (connectionButton != null) updateConnectionButton();
     };
     private final Shizuku.OnBinderDeadListener shizukuBinderDead = () -> runOnUiThread(() -> {
-        if (shizukuButton != null) shizukuButton.setText("CONECTAR SHIZUKU · SIN ROOT");
+        if (connectionButton != null) updateConnectionButton();
     });
     private final Shizuku.OnRequestPermissionResultListener shizukuPermissionResult = (requestCode, grantResult) -> {
         if (requestCode != SHIZUKU_PERMISSION_REQUEST) return;
         if (grantResult == PackageManager.PERMISSION_GRANTED) {
             ShizukuCommandClient.connect(this);
             runOnUiThread(() -> {
-                updateShizukuButton();
+                updateConnectionButton();
                 android.widget.Toast.makeText(this, "Permiso Shizuku concedido. Conectando servicio sin Root…", android.widget.Toast.LENGTH_LONG).show();
             });
         } else {
@@ -47,7 +48,7 @@ public class MainActivity extends Activity {
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
             refreshMetrics();
-            updateShizukuButton();
+            updateConnectionButton();
             handler.postDelayed(this, 1500);
         }
     };
@@ -71,6 +72,12 @@ public class MainActivity extends Activity {
         subtitle.setPadding(0, 4, 0, 12);
         layout.addView(subtitle);
 
+        connectionButton = new Button(this);
+        connectionButton.setText("CONECTAR ADB AUTOMÁTICAMENTE");
+        connectionButton.setOnClickListener(v -> connectConnection());
+        layout.addView(connectionButton);
+        updateConnectionButton();
+
         metrics = new TextView(this);
         metrics.setTextColor(0xFFEAF2FF);
         metrics.setTextSize(15);
@@ -91,11 +98,6 @@ public class MainActivity extends Activity {
         getSharedPreferences("pavo_overlay", MODE_PRIVATE).edit()
                 .putBoolean("use_root_app", false).apply();
         updateRootModeButton();
-
-        shizukuButton = new Button(this);
-        shizukuButton.setOnClickListener(v -> connectShizuku());
-        layout.addView(shizukuButton);
-        updateShizukuButton();
 
         addButton(layout, "CONFIGURAR RESOLUCIÓN Y DPI",
                 () -> startActivity(new Intent(this, DisplayTuningActivity.class)));
@@ -125,31 +127,61 @@ public class MainActivity extends Activity {
             Shizuku.addBinderDeadListener(shizukuBinderDead);
             Shizuku.addRequestPermissionResultListener(shizukuPermissionResult);
         }
-        if (ShizukuCommandClient.isConnected()) updateShizukuButton();
+        if (ShizukuCommandClient.isConnected()) updateConnectionButton();
         handler.post(refresh);
         showFirstConnectionSetup();
+        if (getSharedPreferences("pavo_adb_pairing", MODE_PRIVATE)
+                .getBoolean("first_connection_setup_done", false)) autoReconnectSavedConnection();
     }
 
     private void showFirstConnectionSetup() {
-        if (ShizukuCommandClient.isConnected()
-                || (AdbCompat.isSupported() && AdbCompat.isConnected())) return;
         android.content.SharedPreferences prefs = getSharedPreferences("pavo_adb_pairing", MODE_PRIVATE);
-        if (prefs.getBoolean("first_connection_prompt_seen", false)) return;
-        prefs.edit().putBoolean("first_connection_prompt_seen", true).apply();
-        boolean paired = AdbCompat.isSupported() && AdbCompat.hasIdentity(this);
+        if (prefs.getBoolean("first_connection_setup_done", false)) return;
+        String instructions = Build.VERSION.SDK_INT >= 30
+                ? "Antes de conectar por primera vez:\n\n"
+                    + "1. Si aún no aparecen, activa las Opciones de desarrollador (pulsa siete veces Número de compilación en Información del dispositivo).\n"
+                    + "2. En Opciones de desarrollador activa DEPURACIÓN INALÁMBRICA.\n"
+                    + "3. Vuelve a Pavo y pulsa OK. Pavo abrirá el emparejamiento y conectará automáticamente."
+                : "Antes de conectar por primera vez:\n\n"
+                    + "1. Activa las Opciones de desarrollador (pulsa siete veces Número de compilación en Información del dispositivo).\n"
+                    + "2. En Opciones de desarrollador activa DEPURACIÓN USB.\n"
+                    + "3. Vuelve a Pavo y pulsa OK. Pavo buscará automáticamente el ADB local integrado.\n\n"
+                    + "Android 5–10 no incluye Depuración inalámbrica; si el fabricante no expone ADB local, Pavo indicará la alternativa disponible."
+                ;
         new AlertDialog.Builder(this)
-                .setTitle(AdbCompat.isSupported() && paired
-                        ? "Vuelve a conectar ADB inalámbrico" : "Activa la depuración ADB")
-                .setMessage(AdbCompat.isSupported()
-                        ? (paired
-                            ? "Pavo ya conserva su identidad de emparejamiento. Vuelve a conectar desde el botón ADB del menú principal."
-                            : "Activa Depuración inalámbrica, empareja Pavo una vez y vuelve a conectar desde el menú principal.")
-                        : Build.VERSION.SDK_INT >= 24
-                            ? "Activa Depuración inalámbrica si tu dispositivo la ofrece; si solo tiene Depuración USB, actívala igualmente. Pavo probará primero ADB local. Si el fabricante no expone ese servicio, podrás usar Shizuku como alternativa."
-                            : "Activa Depuración USB. Pavo probará si el fabricante permite conectar al servicio ADB local. En Android 5/6 Shizuku no está disponible para esta integración; si ADB local no responde, necesitarás Root o la alternativa de Accesibilidad.")
+                .setTitle("CONFIGURA LA CONEXIÓN DE PAVO")
+                .setMessage(instructions)
                 .setNegativeButton("MÁS TARDE", null)
-                .setPositiveButton("COMPROBAR ADB", (d, w) -> connectShizuku())
+                .setNeutralButton(Build.VERSION.SDK_INT >= 30
+                        ? "ACTIVAR DEPURACIÓN INALÁMBRICA" : "ACTIVAR DEPURACIÓN USB", (d, w) -> {
+                    prefs.edit().putBoolean("first_connection_setup_pending", true).apply();
+                    try { startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)); }
+                    catch (Throwable error) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
+                })
+                .setPositiveButton("OK · CONECTAR", (d, w) -> {
+                    prefs.edit().putBoolean("first_connection_setup_done", true).apply();
+                    connectConnection();
+                })
                 .show();
+    }
+
+    private void autoReconnectSavedConnection() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            if (AdbCompat.hasIdentity(this)) {
+                try { AdbPairingService.start(this); }
+                catch (Throwable error) { android.util.Log.w("PavoConnection", "Could not restart saved wireless ADB session", error); }
+            }
+            return;
+        }
+        if (!LegacyAdbClient.isSupported()) return;
+        new Thread(() -> {
+            String error = LegacyAdbClient.connect(this);
+            runOnUiThread(() -> {
+                updateConnectionButton();
+                if (error == null) android.widget.Toast.makeText(this,
+                        "ADB local reconectado automáticamente.", android.widget.Toast.LENGTH_SHORT).show();
+            });
+        }, "PavoAdbAutoReconnect").start();
     }
 
     private void addButton(LinearLayout layout, String label, Runnable action) {
@@ -236,20 +268,33 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void connectShizuku() {
+    private void connectConnection() {
         if (AdbCompat.isSupported()) {
-            startActivity(new Intent(this, AdbSetupActivity.class));
+            if (AdbCompat.hasIdentity(this)) {
+                try {
+                    AdbPairingService.start(this);
+                    android.widget.Toast.makeText(this,
+                            "Pavo está buscando el servicio ADB y reutilizará el emparejamiento guardado.",
+                            android.widget.Toast.LENGTH_LONG).show();
+                } catch (Throwable error) {
+                    android.widget.Toast.makeText(this,
+                            "No se pudo iniciar la conexión ADB: " + error.getClass().getSimpleName(),
+                            android.widget.Toast.LENGTH_LONG).show();
+                }
+            } else {
+                startActivity(new Intent(this, AdbSetupActivity.class));
+            }
             return;
         }
-        if (LegacyAdbClient.isSupported() && !LegacyAdbClient.isConnected()) {
-            shizukuButton.setEnabled(false);
-            shizukuButton.setText("PROBANDO ADB LOCAL…");
+        if (LegacyAdbClient.isSupported()) {
+            connectionButton.setEnabled(false);
+            connectionButton.setText("CONECTANDO ADB LOCAL…");
             new Thread(() -> {
                 String error = LegacyAdbClient.connect(this);
                 runOnUiThread(() -> {
-                    shizukuButton.setEnabled(true);
+                    connectionButton.setEnabled(true);
                     if (error == null) {
-                        updateShizukuButton();
+                        updateConnectionButton();
                         android.widget.Toast.makeText(this,
                                 "ADB local conectado y autenticado como UID shell 2000. Pavo no necesita Shizuku.",
                                 android.widget.Toast.LENGTH_LONG).show();
@@ -259,7 +304,7 @@ public class MainActivity extends Activity {
                                 android.widget.Toast.LENGTH_LONG).show();
                         connectShizukuFallback();
                     } else {
-                        updateShizukuButton();
+                        updateConnectionButton();
                         android.widget.Toast.makeText(this,
                                 "ADB local no disponible: " + error + ". En Android 5/6 usa Root o Accesibilidad.",
                                 android.widget.Toast.LENGTH_LONG).show();
@@ -267,21 +312,6 @@ public class MainActivity extends Activity {
                     }
                 });
             }, "PavoLegacyAdbConnect").start();
-            return;
-        }
-        if (LegacyAdbClient.isConnected()) {
-            if (Build.VERSION.SDK_INT >= 24) {
-                try {
-                    if (Shizuku.pingBinder()) {
-                        connectShizukuFallback();
-                        return;
-                    }
-                } catch (Throwable ignored) { }
-            }
-            updateShizukuButton();
-            android.widget.Toast.makeText(this,
-                    "ADB local ya está conectado. Shizuku solo se necesita si el dispositivo rechaza algún comando.",
-                    android.widget.Toast.LENGTH_LONG).show();
             return;
         }
         connectShizukuFallback();
@@ -315,11 +345,11 @@ public class MainActivity extends Activity {
             }
             if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
                 Shizuku.requestPermission(SHIZUKU_PERMISSION_REQUEST);
-                shizukuButton.setText("ESPERANDO PERMISO DE SHIZUKU…");
+                connectionButton.setText("ESPERANDO PERMISO DE SHIZUKU…");
                 return;
             }
             ShizukuCommandClient.connect(this);
-            updateShizukuButton();
+            updateConnectionButton();
             android.widget.Toast.makeText(this,
                     "Conectando Shizuku. Ya puedes iniciar el monitor FPS sin captura de pantalla.",
                     android.widget.Toast.LENGTH_LONG).show();
@@ -349,22 +379,24 @@ public class MainActivity extends Activity {
                 android.widget.Toast.LENGTH_LONG).show();
     }
 
-    private void updateShizukuButton() {
-        if (shizukuButton == null) return;
+    private void updateConnectionButton() {
+        if (connectionButton == null) return;
         if (AdbCompat.isSupported()) {
-            shizukuButton.setText(AdbCompat.isConnected()
-                    ? "ADB INTEGRADO CONECTADO · SIN ROOT"
-                    : "CONFIGURAR ADB INTEGRADO · SIN APP EXTRA");
+            connectionButton.setText(AdbCompat.isConnected()
+                    ? "ADB CONECTADO · SIN ROOT"
+                    : AdbCompat.hasIdentity(this)
+                        ? "CONECTAR ADB AUTOMÁTICAMENTE"
+                        : "EMPAREJAR Y CONECTAR ADB");
         } else if (LegacyAdbClient.isConnected()) {
-            shizukuButton.setText(ShizukuCommandClient.isShizukuConnected()
+            connectionButton.setText(ShizukuCommandClient.isShizukuConnected()
                     ? "ADB LOCAL + SHIZUKU DE RESPALDO"
                     : "ADB LOCAL CONECTADO · SIN ROOT");
         } else if (Build.VERSION.SDK_INT >= 24 && ShizukuCommandClient.isConnected()) {
-            shizukuButton.setText("SHIZUKU CONECTADO · RESPALDO ADB");
+            connectionButton.setText("SHIZUKU CONECTADO · RESPALDO ADB");
         } else {
-            shizukuButton.setText(Build.VERSION.SDK_INT >= 24
-                    ? "PROBAR ADB LOCAL · SHIZUKU DE RESPALDO"
-                    : "PROBAR ADB LOCAL · SIN ROOT");
+            connectionButton.setText(Build.VERSION.SDK_INT >= 24
+                    ? "CONECTAR ADB LOCAL · AUTOMÁTICO"
+                    : "CONECTAR ADB LOCAL · AUTOMÁTICO");
         }
     }
 
@@ -374,7 +406,24 @@ public class MainActivity extends Activity {
                 .putBoolean("keepalive_until_foreground", false).apply();
         updateOverlayButton();
         updateRootModeButton();
-        updateShizukuButton();
+        updateConnectionButton();
+        android.content.SharedPreferences prefs = getSharedPreferences("pavo_adb_pairing", MODE_PRIVATE);
+        if (prefs.getBoolean("first_connection_setup_pending", false) && !setupConfirmationVisible) {
+            prefs.edit().putBoolean("first_connection_setup_pending", false).apply();
+            setupConfirmationVisible = true;
+            new AlertDialog.Builder(this).setTitle("¿YA ACTIVASTE LA DEPURACIÓN?")
+                    .setMessage("Cuando hayas activado la opción indicada en los ajustes, pulsa OK para que Pavo conecte automáticamente.")
+                    .setNegativeButton("VOLVER A AJUSTES", (d, w) -> {
+                        setupConfirmationVisible = false;
+                        prefs.edit().putBoolean("first_connection_setup_pending", true).apply();
+                        startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
+                    })
+                    .setPositiveButton("OK · CONECTAR", (d, w) -> {
+                        setupConfirmationVisible = false;
+                        prefs.edit().putBoolean("first_connection_setup_done", true).apply();
+                        connectConnection();
+                    }).setOnCancelListener(d -> setupConfirmationVisible = false).show();
+        }
     }
 
     private void startOverlay() {

@@ -89,6 +89,20 @@ public final class LegacyAdbClient {
     /** Connects to the local ADB daemon, prompting for this app's RSA key if needed. */
     public static String connect(Context context) {
         initialize(context);
+        synchronized (LOCK) {
+            if (socket != null && socket.isConnected() && !socket.isClosed()) {
+                try {
+                    String identity = shellLocked("id", 5000);
+                    if (identity != null && Pattern.compile("(?:^|\\s)uid=2000(?:\\(|\\s|$)")
+                            .matcher(identity).find()) return null;
+                } catch (Exception ignored) { }
+                // ADB can leave a locally connected Socket object after adbd
+                // has restarted. Probe the shell and discard stale sessions
+                // before trying the same persisted RSA identity again.
+                closeLocked();
+            }
+            lastAttemptAt = 0;
+        }
         return connect(true);
     }
 

@@ -188,7 +188,7 @@ public final class AdbPairingService extends Service {
         }
         if (forConnect ? connectListener != null : listener != null) return;
         if (!acquireMulticastLock()) {
-            status = "No se pudo activar la recepción mDNS en esta red. Pavo seguirá intentando; si no detecta el servicio, usa el modo manual.";
+            status = "No se pudo activar la recepción mDNS en esta red. Pavo seguirá intentando descubrir automáticamente el servicio ADB.";
             update(!pairedThisSession);
         }
         final ArrayDeque<NsdServiceInfo> queue = forConnect ? connectQueue : pairingQueue;
@@ -507,9 +507,14 @@ public final class AdbPairingService extends Service {
                         if (!connectHosts.isEmpty() && connectPort > 0) connect();
                         return;
                     }
-                    status = "Emparejado, pero no se pudo conectar a " + endpointHost + ":" + port
-                            + ": " + result + ". Pavo volverá a descubrir el puerto ADB.";
-                    update(!pairedThisSession);
+                    status = "No se pudo conectar a " + endpointHost + ":" + port + ": " + result
+                            + ". Pavo seguirá buscando; si Android revocó el emparejamiento, puedes introducir un nuevo código en esta notificación.";
+                    // Keep a guided re-pair path available if Android revoked
+                    // the stored authorization. The identity remains private
+                    // and is reused; no address or port is entered manually.
+                    pairedThisSession = false;
+                    update(true);
+                    if (listener == null) discoverPairing();
                     // Never retry a refused TCP endpoint from the same NSD
                     // snapshot. Invalidate it immediately and ask mDNS for a
                     // fresh SRV/address record; the session port is dynamic.
