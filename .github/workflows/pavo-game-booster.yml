@@ -53,17 +53,17 @@ jobs:
           PAVO_SIGNING_KEYSTORE_BASE64: ${{ secrets.PAVO_SIGNING_KEYSTORE_BASE64 }}
         run: |
           if [ -z "$PAVO_SIGNING_KEYSTORE_BASE64" ]; then
-            echo "Missing PAVO_SIGNING_KEYSTORE_BASE64. Add the existing PavoHorizon keystore as a repository Actions secret."
+            echo "Missing PAVO_SIGNING_KEYSTORE_BASE64. Add the Pavo Game Booster signing keystore as a repository Actions secret."
             exit 1
           fi
-          printf '%s' "$PAVO_SIGNING_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/pavo-game-booster.jks"
-          test -s "$RUNNER_TEMP/pavo-game-booster.jks"
-          keytool -list -keystore "$RUNNER_TEMP/pavo-game-booster.jks" \
+          printf '%s' "$PAVO_SIGNING_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/pavo-game-booster.p12"
+          test -s "$RUNNER_TEMP/pavo-game-booster.p12"
+          keytool -list -storetype PKCS12 -keystore "$RUNNER_TEMP/pavo-game-booster.p12" \
             -storepass android \
-            -alias androiddebugkey >/dev/null
-          echo "PAVO_KEYSTORE_PATH=$RUNNER_TEMP/pavo-game-booster.jks" >> "$GITHUB_ENV"
+            -alias pavo-game-booster >/dev/null
+          echo "PAVO_KEYSTORE_PATH=$RUNNER_TEMP/pavo-game-booster.p12" >> "$GITHUB_ENV"
           echo "PAVO_KEYSTORE_PASSWORD=android" >> "$GITHUB_ENV"
-          echo "PAVO_KEY_ALIAS=androiddebugkey" >> "$GITHUB_ENV"
+          echo "PAVO_KEY_ALIAS=pavo-game-booster" >> "$GITHUB_ENV"
           echo "PAVO_KEY_PASSWORD=android" >> "$GITHUB_ENV"
 
       - name: Compile debug APK
@@ -77,6 +77,7 @@ jobs:
         run: |
           test -s apps/pavogamebooster.apk
           file apps/pavogamebooster.apk
+          apksigner verify --verbose --print-certs apps/pavogamebooster.apk
           unzip -l apps/pavogamebooster.apk | grep 'assets/licenses/Apache-2.0.txt'
           unzip -l apps/pavogamebooster.apk | grep 'assets/third_party_licenses/THIRD_PARTY_NOTICES.txt'
           unzip -l apps/pavogamebooster.apk | grep 'lib/armeabi-v7a/libGLES_pavo.so'
