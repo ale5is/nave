@@ -33,10 +33,13 @@ jobs:
       - name: Configure Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: platform-tools, build-tools;35.0.0
+          packages: |
+            platform-tools
+            build-tools;35.0.0
 
       - name: Install NDK and CMake
-        run: sdkmanager --install "platform-tools" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+        run: |
+          sdkmanager --install "platform-tools" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
           echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
 
       - name: Configure Gradle
@@ -60,11 +63,11 @@ jobs:
 
           # Require the dedicated Pavo Game Booster key; reject legacy PavoHorizon/debug stores.
           KEYSTORE_INFO="$(keytool -list -v -storetype PKCS12 -keystore "$KEYSTORE_PATH" -storepass android -alias pavo-game-booster)"
-          if ! printf '%s\\n' "$KEYSTORE_INFO" | grep -q '^Entry type: PrivateKeyEntry$'; then
+          if ! printf '%s\n' "$KEYSTORE_INFO" | grep -q '^Entry type: PrivateKeyEntry$'; then
             echo "The keystore does not contain the pavo-game-booster private-key entry."
             exit 1
           fi
-          CERT_SHA256="$(printf '%s\\n' "$KEYSTORE_INFO" | awk '/SHA256:/{print $2; exit}')"
+          CERT_SHA256="$(printf '%s\n' "$KEYSTORE_INFO" | awk '/SHA256:/{print $2; exit}')"
           EXPECTED_CERT_SHA256="DB:0B:B4:27:E3:F2:B7:74:97:F2:35:D9:64:32:B8:6C:88:77:AE:25:2F:89:D7:09:36:57:51:29:ED:A0:B5:3A"
           if [ "$CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]; then
             echo "Signing certificate fingerprint mismatch. Update PAVO_SIGNING_KEYSTORE_BASE64 with the newly generated Pavo Game Booster keystore."
