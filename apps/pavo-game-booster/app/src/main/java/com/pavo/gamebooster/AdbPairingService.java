@@ -135,7 +135,7 @@ public final class AdbPairingService extends Service {
     }
 
     private Notification notification(boolean input) {
-        Intent open = new Intent(this, AdbSetupActivity.class);
+        Intent open = new Intent(this, AdbCompat.isConnected() ? MainActivity.class : AdbSetupActivity.class);
         PendingIntent content = PendingIntent.getActivity(this, 7412, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
         b.setSmallIcon(android.R.drawable.stat_sys_data_bluetooth).setContentTitle("Pavo · Emparejamiento inalámbrico")
@@ -524,10 +524,26 @@ public final class AdbPairingService extends Service {
                 }
                 pairedThisSession = true;
                 status = "Pavo conectado a ADB inalámbrico (UID shell 2000). Ya puedes volver a Pavo.";
+                getSharedPreferences("pavo_adb_pairing", MODE_PRIVATE).edit()
+                        .putBoolean("keepalive_until_foreground", true).apply();
                 stopDiscovery();
                 update(false);
                 stopForeground(false);
                 foreground = false;
+                // The user started this foreground pairing flow from Pavo and
+                // was sent to Android's Wireless debugging settings. Bring the
+                // app back as soon as Android permits a foreground launch; the
+                // notification also points to MainActivity as a safe fallback.
+                Intent returnToApp = getPackageManager().getLaunchIntentForPackage(getPackageName());
+                if (returnToApp != null) {
+                    returnToApp.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                            | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                            | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                    try { startActivity(returnToApp); }
+                    catch (Throwable launchError) {
+                        Log.w(TAG, "Android deferred automatic return to Pavo; use the connection notification.", launchError);
+                    }
+                }
                 stopSelf();
             });
         }, "PavoAdbAutoConnect").start();

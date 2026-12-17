@@ -21,6 +21,7 @@ public class DisplayTuningActivity extends Activity {
     private EditText width, height, density;
     private TextView info, status;
     private Button shizukuButton;
+    private Button backButton;
     private android.content.SharedPreferences prefs, backup;
     private static final int SHIZUKU_PERMISSION_REQUEST = 7301;
     private final Shizuku.OnBinderReceivedListener binderReceived = this::onShizukuBinderReceived;
@@ -116,12 +117,16 @@ public class DisplayTuningActivity extends Activity {
         addButton(root,"APLICAR RESOLUCIÓN + DPI",v -> apply());
         addButton(root,"APLICAR SOLO RESOLUCIÓN",v -> applySize());
         addButton(root,"APLICAR SOLO DPI",v -> applyDensity());
-        addButton(root,"CONFIRMAR Y CONSERVAR CAMBIO",v -> confirmChange());
-        addButton(root,"RESTAURAR RESPALDO ANTERIOR",v -> restore());
+        addButton(root,"CONFIRMAR CAMBIO",v -> confirmChange());
         addButton(root,"VOLVER A RESOLUCIÓN FÍSICA",v -> resetPhysical());
+        backButton = new Button(this);
+        backButton.setText("VOLVER");
+        backButton.setEnabled(false);
+        backButton.setOnClickListener(v -> returnToPavo());
+        root.addView(backButton);
 
         TextView note = text(13);
-        note.setText("\nPuedes aplicar sin Root con el ADB integrado de Pavo en Android 11+, con Shizuku en Android 7–10, o con el modo Root global. Android guarda el tamaño aplicado incluso al cerrar Pavo o reiniciar el teléfono. Después de aplicar, tienes 20 segundos para confirmar; si no confirmas, Pavo intentará volver al ajuste anterior. Mantén la conexión ADB/Shizuku activa durante esos 20 segundos.");
+        note.setText("\nPuedes aplicar sin Root con el ADB integrado de Pavo en Android 11+, con Shizuku en Android 7–10, o con el modo Root global. Después de cada cambio tienes 20 segundos para confirmarlo; si no lo haces, Pavo intentará restaurar automáticamente los valores anteriores. La conexión ADB/Shizuku permanece activa mientras Pavo esté abierto. Solo se desconecta automáticamente al salir de la aplicación si el monitor flotante de rendimiento está apagado.");
         note.setTextColor(0xFFFFD18A);
         note.setPadding(0,14,0,0);
         root.addView(note);
@@ -367,12 +372,12 @@ public class DisplayTuningActivity extends Activity {
     }
 
     private void resetPhysical() {
-        // Returning to the panel's physical defaults is an undo operation, not
-        // a new experimental override: never ask for confirmation or schedule
-        // a timed rollback for it.
-        safetyHandler.removeCallbacks(rollbackTask);
-        backup.edit().putBoolean("pending_confirmation", false).apply();
-        execute("wm size reset && wm density reset", true, false);
+        // Do not close the wireless session here. PavoApplication manages its
+        // lifetime when the whole app leaves the foreground.
+        execute("wm size reset && wm density reset", true, false, () -> {
+            backButton.setEnabled(true);
+            status.setText("Resolución y DPI físicos restaurados. Pulsa VOLVER para regresar a Pavo.");
+        });
     }
 
     private String safe(String value) {
@@ -381,6 +386,10 @@ public class DisplayTuningActivity extends Activity {
     }
 
     private void execute(String command, boolean clearBackupOnSuccess, boolean captureBackup) {
+        execute(command, clearBackupOnSuccess, captureBackup, null);
+    }
+
+    private void execute(String command, boolean clearBackupOnSuccess, boolean captureBackup, Runnable onSuccess) {
         status.setText("Aplicando cambios…");
         new Thread(() -> {
             // Snapshot the existing override before changing anything. Keep an
@@ -399,7 +408,7 @@ public class DisplayTuningActivity extends Activity {
             String result=runDisplayCommand(command,9000);
             runOnUiThread(() -> {
                 if (result == null) {
-                    status.setText("No se pudo aplicar. Comprueba que Shizuku siga activo y autorizado, o activa MODO ROOT DE PAVO. Se conservó el respaldo anterior.");
+                    status.setText("No se pudo aplicar. Comprueba que ADB/Shizuku siga conectado y autorizado, o activa MODO ROOT DE PAVO. No se aplicó el cambio.");
                 } else {
                     if (clearBackupOnSuccess) {
                         safetyHandler.removeCallbacks(rollbackTask);
@@ -414,6 +423,7 @@ public class DisplayTuningActivity extends Activity {
                         status.setText("Cambio aplicado. Confírmalo en 20 segundos para conservarlo.");
                     }
                     showCurrent();
+                    if (onSuccess != null) onSuccess.run();
                 }
             });
         },"PavoDisplayCommand").start();
@@ -426,10 +436,19 @@ public class DisplayTuningActivity extends Activity {
             return;
         }
         safetyHandler.removeCallbacks(rollbackTask);
-        // Preserve the snapshot for the manual RESTORE button, but mark it as
-        // no longer eligible for automatic rollback.
-        backup.edit().putBoolean("pending_confirmation", false).apply();
+        // The snapshot is only a temporary safety net. Once confirmed, discard
+        // it instead of retaining a manual "restore previous backup" option.
+        backup.edit().clear().apply();
         status.setText("Cambio confirmado. Android conservará la resolución y el DPI elegidos.");
+    }
+
+    private void returnToPavo() {
+        if (!backButton.isEnabled()) return;
+        // PavoApplication owns session lifetime. Finishing this screen only
+        // returns to Pavo; ADB is closed only if the whole app is left and the
+        // FPS overlay is not running.
+        setResult(RESULT_OK);
+        finish();
     }
 
     private void showCurrent() {

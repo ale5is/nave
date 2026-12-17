@@ -289,6 +289,8 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        getSharedPreferences("pavo_adb_pairing", MODE_PRIVATE).edit()
+                .putBoolean("keepalive_until_foreground", false).apply();
         updateOverlayButton();
         updateRootModeButton();
         updateShizukuButton();

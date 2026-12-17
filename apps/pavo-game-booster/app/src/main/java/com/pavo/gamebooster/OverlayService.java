@@ -217,7 +217,6 @@ public class OverlayService extends Service {
         if (worker != null) worker.shutdownNow();
         new Thread(() -> {
             FpsReader.stop();
-            ShizukuCommandClient.disconnect();
         }, "PavoOverlayShutdown").start();
         main.removeCallbacksAndMessages(null);
         if (wm != null && view != null) try { wm.removeView(view); } catch (Exception ignored) {}

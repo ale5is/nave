@@ -13,7 +13,7 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES"/>
-    <application android:allowBackup="false" android:multiArch="true" android:label="Pavo Game Booster"
+    <application android:name=".PavoApplication" android:allowBackup="false" android:multiArch="true" android:label="Pavo Game Booster"
         android:icon="@drawable/ic_pavo_gamepad" android:roundIcon="@drawable/ic_pavo_gamepad_adaptive"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <provider android:name="rikka.shizuku.ShizukuProvider"
