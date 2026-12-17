@@ -322,7 +322,7 @@ public final class AdbPairingService extends Service {
                 NsdManager.ServiceInfoCallback callback = new NsdManager.ServiceInfoCallback() {
                     private boolean resolvedOnce;
                     private boolean abandoned;
-                    private boolean retryAfterUnregister;
+                    private boolean advanceAfterUnregister;
                     @Override public void onServiceUpdated(NsdServiceInfo info) {
                         if (abandoned) return;
                         if (!isCurrent(active, forConnect)
@@ -332,15 +332,23 @@ public final class AdbPairingService extends Service {
                             if ((forConnect ? connectResolutionToken : pairingResolutionToken) != resolutionToken) return;
                             resolvedOnce = true;
                             if (!handleResolvedCandidate(candidate, forConnect, active, candidateKey, candidateGeneration, resolutionToken, info)) {
-                                retryAfterUnregister = isCandidateCurrent(candidateKey, candidateGeneration,
-                                        forConnect ? connectSeen : pairingSeen);
-                                abandoned = true;
-                                boolean unregisterRequested = unregisterInfoCallback(forConnect);
-                                if (!unregisterRequested && retryAfterUnregister) {
-                                    retryAfterUnregister = false;
-                                    scheduleResolveRetry(candidate, forConnect, active, candidateKey, candidateGeneration,
-                                            forConnect ? connectSeen : pairingSeen,
-                                            forConnect ? connectQueue : pairingQueue);
+                                if (isCandidateCurrent(candidateKey, candidateGeneration,
+                                        forConnect ? connectSeen : pairingSeen)
+                                        && shouldRetryLoopbackProbe(info)) {
+                                    // Keep this live callback registered; retry only
+                                    // the loopback bind probe using the latest snapshot.
+                                    scheduleUpdatedProbeRetry(info, forConnect, active, candidateKey, candidateGeneration);
+                                } else {
+                                    // Permanent/non-local candidate: release this
+                                    // callback, then advance only after Android ACKs.
+                                    abandoned = true;
+                                    advanceAfterUnregister = true;
+                                    boolean unregisterRequested = unregisterInfoCallback(forConnect);
+                                    if (!unregisterRequested) {
+                                        if (forConnect) connectInfoCallback = this; else pairingInfoCallback = this;
+                                        abandoned = false;
+                                        advanceAfterUnregister = false;
+                                    }
                                 }
                             }
                         } else {
@@ -356,12 +364,10 @@ public final class AdbPairingService extends Service {
                         clearInfoCallbackIfSame(forConnect, this);
                         if (!resolvedOnce) {
                             handleResolveFailure(candidate, forConnect, active, candidateKey, candidateGeneration, resolutionToken);
-                        } else if (retryAfterUnregister && isCurrent(active, forConnect)
+                        } else if (advanceAfterUnregister && isCurrent(active, forConnect)
                                 && isCandidateCurrent(candidateKey, candidateGeneration,
                                     forConnect ? connectSeen : pairingSeen)) {
-                            scheduleResolveRetry(candidate, forConnect, active, candidateKey, candidateGeneration,
-                                    forConnect ? connectSeen : pairingSeen,
-                                    forConnect ? connectQueue : pairingQueue);
+                            resolveNext(forConnect, active);
                         } else if (!abandoned && isCurrent(active, forConnect)
                                 && isCandidateCurrent(candidateKey, candidateGeneration,
                                     forConnect ? connectSeen : pairingSeen)) {
@@ -448,8 +454,10 @@ public final class AdbPairingService extends Service {
         if (hosts.isEmpty() || port < 1 || port > 65535) {
             if (!supportsLiveServiceInfo()) {
                 resolveNext(forConnect, active);
-                scheduleResolveRetry(candidate, forConnect, active, key, generation, seen,
-                        forConnect ? connectQueue : pairingQueue);
+                if (shouldRetryLoopbackProbe(info)) {
+                    scheduleResolveRetry(candidate, forConnect, active, key, generation, seen,
+                            forConnect ? connectQueue : pairingQueue);
+                }
             }
             return false;
         }
@@ -480,9 +488,9 @@ public final class AdbPairingService extends Service {
             } else if (!forConnect && key.equals(pairingServiceKey)) {
                 pairingHosts.clear(); pairingPort = 0; pairingServiceKey = null;
             }
-            if (supportsLiveServiceInfo()) {
+            if (supportsLiveServiceInfo() && shouldRetryLoopbackProbe(info)) {
                 scheduleUpdatedProbeRetry(info, forConnect, active, key, generation);
-            } else {
+            } else if (!supportsLiveServiceInfo() && shouldRetryLoopbackProbe(info)) {
                 scheduleResolveRetry(info, forConnect, active, key, generation,
                         forConnect ? connectSeen : pairingSeen,
                         forConnect ? connectQueue : pairingQueue);
@@ -507,6 +515,12 @@ public final class AdbPairingService extends Service {
     private boolean isCandidateCurrent(String key, int generation, Set<String> seen) {
         Integer current = candidateGenerations.get(key);
         return seen.contains(key) && current != null && current == generation;
+    }
+
+    /** A valid local mDNS record whose loopback listener is not up yet is transient. */
+    private boolean shouldRetryLoopbackProbe(NsdServiceInfo info) {
+        int port = info.getPort();
+        return port >= 1 && port <= 65535 && !localHosts(info).isEmpty();
     }
 
     private void scheduleResolveRetry(NsdServiceInfo candidate, boolean forConnect,
